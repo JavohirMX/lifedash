@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   Sparkles,
   Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import CompletionButton from './CompletionButton';
@@ -45,8 +46,9 @@ import { useAiSettings, loadAiSettings } from '../ai/aiSettings';
 import { requestAdvice, reviewRequest } from '../ai/provider';
 import { parseAiResponse } from '../ai/proposalParser';
 
-const DEFAULT_WIDTH = 420;
+const DEFAULT_WIDTH = 520;
 const MIN_WIDTH = 320;
+const MAX_WIDTH_CAP = 1400;
 
 export default function TaskDetail(props: {
   taskId: string;
@@ -74,12 +76,14 @@ export default function TaskDetail(props: {
       const saved = localStorage.getItem('lifedash-task-detail-width');
       if (saved) {
         const n = Number(saved);
-        if (n >= MIN_WIDTH && n <= 1000) return n;
+        if (n >= MIN_WIDTH && n <= 1800) return n;
       }
     } catch {}
     return DEFAULT_WIDTH;
   });
   const [isResizing, setIsResizing] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const prevWidthRef = useRef<number>(panelWidth);
   const panelWidthRef = useRef(panelWidth);
   panelWidthRef.current = panelWidth;
 
@@ -194,15 +198,37 @@ export default function TaskDetail(props: {
     setAiSubtaskOpen(false);
   };
 
+  const toggleMaximize = () => {
+    if (isMaximized) {
+      setIsMaximized(false);
+      const restored = prevWidthRef.current || DEFAULT_WIDTH;
+      setPanelWidth(restored);
+      try {
+        localStorage.setItem('lifedash-task-detail-width', String(restored));
+      } catch {}
+    } else {
+      prevWidthRef.current = panelWidth;
+      const targetW = Math.min(
+        MAX_WIDTH_CAP,
+        Math.floor(typeof window !== 'undefined' ? window.innerWidth * 0.90 : 1100),
+      );
+      setIsMaximized(true);
+      setPanelWidth(targetW);
+    }
+  };
+
   function onResizerPointerDown(e: React.PointerEvent) {
     e.preventDefault();
+    if (isMaximized) {
+      setIsMaximized(false);
+    }
     setIsResizing(true);
     const startX = e.clientX;
     const startWidth = panelWidthRef.current;
 
     function onPointerMove(moveEvent: PointerEvent) {
       const deltaX = startX - moveEvent.clientX;
-      const maxW = Math.min(900, Math.floor(window.innerWidth * 0.8));
+      const maxW = Math.min(MAX_WIDTH_CAP, Math.floor(window.innerWidth * 0.92));
       const nextW = Math.max(MIN_WIDTH, Math.min(maxW, startWidth + deltaX));
       setPanelWidth(nextW);
     }
@@ -221,6 +247,7 @@ export default function TaskDetail(props: {
   }
 
   function onResizerDoubleClick() {
+    setIsMaximized(false);
     setPanelWidth(DEFAULT_WIDTH);
     try {
       localStorage.setItem('lifedash-task-detail-width', String(DEFAULT_WIDTH));
@@ -228,7 +255,10 @@ export default function TaskDetail(props: {
   }
 
   function onResizerKeyDown(e: React.KeyboardEvent) {
-    const maxW = Math.min(900, Math.floor(window.innerWidth * 0.8));
+    if (isMaximized) {
+      setIsMaximized(false);
+    }
+    const maxW = Math.min(MAX_WIDTH_CAP, Math.floor(window.innerWidth * 0.92));
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       const nextW = Math.min(maxW, panelWidth + 24);
@@ -287,10 +317,12 @@ export default function TaskDetail(props: {
   const goalName = goal ? goal.title : null;
   const blockers = blockersOf((allTasks ?? []).map(normalizeTask), normalizeTask(task));
 
+  const isWide = panelWidth >= 720;
+
   return (
     <aside
       ref={panel}
-      className={`detail ${isResizing ? 'is-resizing' : ''}`}
+      className={`detail ${isResizing ? 'is-resizing' : ''} ${isWide ? 'is-wide' : ''} ${isMaximized ? 'is-maximized' : ''}`}
       style={{ '--detail-w': `${panelWidth}px` } as React.CSSProperties}
       aria-label="Task details"
     >
@@ -302,14 +334,14 @@ export default function TaskDetail(props: {
         aria-label="Resize task detail panel"
         aria-valuenow={panelWidth}
         aria-valuemin={MIN_WIDTH}
-        aria-valuemax={Math.min(900, Math.floor(typeof window !== 'undefined' ? window.innerWidth * 0.8 : 800))}
+        aria-valuemax={Math.min(MAX_WIDTH_CAP, Math.floor(typeof window !== 'undefined' ? window.innerWidth * 0.92 : 1200))}
         tabIndex={0}
         onPointerDown={onResizerPointerDown}
         onDoubleClick={onResizerDoubleClick}
         onKeyDown={onResizerKeyDown}
       />
 
-      {/* Sticky Header with Completion, Status Pill, Edit/Done Toggle, Pin, and Close */}
+      {/* Sticky Header with Completion, Status Pill, Edit/Done Toggle, Pin, Maximize, and Close */}
       <div className="detail-head">
         <button
           type="button"
@@ -367,6 +399,17 @@ export default function TaskDetail(props: {
           >
             <Pin size={16} strokeWidth={2} />
           </button>
+
+          <button
+            type="button"
+            className={`detail-action-btn ${isMaximized ? 'active' : ''}`}
+            aria-label={isMaximized ? 'Restore sidebar width' : 'Maximize task details'}
+            title={isMaximized ? 'Restore sidebar width' : 'Maximize task details'}
+            onClick={toggleMaximize}
+          >
+            {isMaximized ? <Minimize2 size={16} strokeWidth={2} /> : <Maximize2 size={16} strokeWidth={2} />}
+          </button>
+
           <button
             className="close"
             aria-label="Close task details"
@@ -393,356 +436,362 @@ export default function TaskDetail(props: {
         )}
       </div>
 
-      {/* Properties Section */}
-      <div className="detail-card detail-properties">
-        <div className="detail-card-head">
-          <Calendar size={13} strokeWidth={2} aria-hidden="true" />
-          <h3>Properties</h3>
-        </div>
-
-        {!isEditing ? (
-          /* View Mode Readout */
-          <div className="view-props-list">
-            <div className="view-prop-row">
-              <span className="view-prop-label">
-                <Calendar size={13} aria-hidden="true" /> Due Date
-              </span>
-              <span className={`view-prop-val ${isOverdue ? 'overdue' : isDueToday ? 'today' : !task.dueDate ? 'text-muted' : ''}`}>
-                {task.dueDate ? friendlyDate(task.dueDate, today) : 'No due date'}
-                {task.dueTime ? ` (${task.dueTime})` : ''}
-              </span>
+      <div className="detail-body-grid">
+        <div className="detail-grid-left">
+          {/* Properties Section */}
+          <div className="detail-card detail-properties">
+            <div className="detail-card-head">
+              <Calendar size={13} strokeWidth={2} aria-hidden="true" />
+              <h3>Properties</h3>
             </div>
 
-            <div className="view-prop-row">
-              <span className="view-prop-label">
-                <Folder size={13} aria-hidden="true" /> Project
-              </span>
-              <span className="view-prop-val">{projectName}</span>
-            </div>
-
-            <div className="view-prop-row">
-              <span className="view-prop-label">
-                <Flag size={13} aria-hidden="true" /> Priority
-              </span>
-              <span className={`view-prop-val prio-badge prio-${task.priority}`}>
-                {task.priority === 1 ? 'P1 - High' : task.priority === 2 ? 'P2 - Medium' : task.priority === 3 ? 'P3 - Low' : 'None'}
-              </span>
-            </div>
-
-            {goalName && (
-              <div className="view-prop-row">
-                <span className="view-prop-label">
-                  <Target size={13} aria-hidden="true" /> Goal
-                </span>
-                <span className="view-prop-val">{goalName}</span>
-              </div>
-            )}
-
-            {task.recurrence && (
-              <div className="view-prop-row">
-                <span className="view-prop-label">
-                  <Repeat size={13} aria-hidden="true" /> Repeats
-                </span>
-                <span className="view-prop-val">{describeRecurrence(task.recurrence)}</span>
-              </div>
-            )}
-
-            <TaskFocus
-              id={task.id}
-              runningHere={Boolean(runningHere)}
-              running={Boolean(running)}
-              clock={runningHere && running && <span className="focus-clock num">{formatClock(sessionSeconds(running, focusNow))}</span>}
-            >
-              {focusSessions && focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ? (
-                <span className="focus-total num">
-                  {formatDuration(focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ?? 0)} total
-                </span>
-              ) : null}
-              {props.onOpenFocusWorkspace && runningHere && (
-                <button
-                  type="button"
-                  className="btn-secondary mini"
-                  onClick={() => props.onOpenFocusWorkspace!(task.id)}
-                  title="Open fullscreen focus workspace"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                >
-                  <Maximize2 size={12} aria-hidden="true" />
-                  Workspace
-                </button>
-              )}
-            </TaskFocus>
-          </div>
-        ) : (
-          /* Edit Mode Controls */
-          <>
-            <TaskDateField id={task.id} field="dueDate" value={task.dueDate ?? ''} label="Due date" type="date" />
-            {task.dueDate && (
-              <TaskDateField id={task.id} field="dueTime" value={task.dueTime ?? ''} label="Deadline time (optional)" type="time" />
-            )}
-
-            <TaskLinkField id={task.id} field="projectId" value={task.projectId} label="Project">
-              {projectTree(projects).map(({ project: p, depth }) => (
-                <option key={p.id} value={p.id}>
-                  {' '.repeat(depth)}{depth > 0 ? '– ' : ''}{p.name}
-                </option>
-              ))}
-            </TaskLinkField>
-
-            <TaskPriority id={task.id} priority={task.priority} />
-
-            <TaskLinkField id={task.id} field="goalId" value={task.goalId ?? ''} label="Goal">
-              <option value="">No goal</option>
-              {(goals ?? []).filter((g) => g.status === 'active').map((g) => (
-                <option key={g.id} value={g.id}>{g.title}</option>
-              ))}
-              {task.goalId && !(goals ?? []).some((g) => g.id === task.goalId && g.status === 'active') && (
-                <option value={task.goalId} disabled>
-                  {(goals ?? []).find((g) => g.id === task.goalId)?.title ?? 'Linked goal'} (archived)
-                </option>
-              )}
-            </TaskLinkField>
-
-            <TaskRecurrence task={task} />
-            {task.recurrence && task.dueDate && task.status !== 'done' && <TaskSkip task={task} />}
-            {(task.skippedDates?.length ?? 0) > 0 && (
-              <p className="date-sub">Skipped: {(task.skippedDates ?? []).join(', ')}</p>
-            )}
-
-            <TaskPin id={task.id} pinned={task.pinned} />
-
-            <TaskFocus
-              id={task.id}
-              runningHere={Boolean(runningHere)}
-              running={Boolean(running)}
-              clock={runningHere && running && <span className="focus-clock num">{formatClock(sessionSeconds(running, focusNow))}</span>}
-            >
-              {focusSessions && focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ? (
-                <span className="focus-total num">
-                  {formatDuration(focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ?? 0)} total
-                </span>
-              ) : null}
-              {props.onOpenFocusWorkspace && runningHere && (
-                <button
-                  type="button"
-                  className="btn-secondary mini"
-                  onClick={() => props.onOpenFocusWorkspace!(task.id)}
-                  title="Open fullscreen focus workspace"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                >
-                  <Maximize2 size={12} aria-hidden="true" />
-                  Workspace
-                </button>
-              )}
-            </TaskFocus>
-          </>
-        )}
-      </div>
-
-      {/* Subtasks Section */}
-      <div className="detail-card detail-subtasks">
-        <div className="detail-card-head">
-          <div className="subtask-head-title">
-            <CheckSquare size={13} strokeWidth={2} aria-hidden="true" />
-            <h3>Subtasks</h3>
-          </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            {aiSettings.enabled && (
-              <button
-                type="button"
-                className="subtask-ai-trigger mini"
-                onClick={() => void handleGenerateSubtasks()}
-                title="Suggest subtasks with AI"
-                aria-label="Suggest subtasks with AI"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '2px 7px', height: 24 }}
-              >
-                <Sparkles size={11} aria-hidden="true" />
-                <span>Suggest</span>
-              </button>
-            )}
-            {totalSubs > 0 && (
-              <span className="subtask-count-pill">{doneSubs} of {totalSubs}</span>
-            )}
-          </div>
-        </div>
-
-        {aiSettings.enabled && aiSubtaskOpen && (
-          <div className="ai-subtask-box" style={{ background: 'var(--surface-2, #f8fafc)', border: '1px solid var(--border, #e2e8f0)', borderRadius: 6, padding: 10, margin: '8px 0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <strong style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Sparkles size={12} color="var(--accent, #0f766e)" /> AI Suggestions
-              </strong>
-              <button type="button" className="mini" onClick={() => setAiSubtaskOpen(false)} style={{ height: 22, fontSize: 11 }}>Cancel</button>
-            </div>
-            {aiSubtaskLoading ? (
-              <p style={{ fontSize: 12, margin: '4px 0', color: 'var(--muted, #64748b)' }}>Generating actionable subtasks…</p>
-            ) : (
-              <>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, margin: '6px 0 10px' }}>
-                  {aiSuggestions.map((s, idx) => (
-                    <label key={idx} style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 12, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedAiSubs[idx] ?? false}
-                        onChange={(e) => setSelectedAiSubs((p) => ({ ...p, [idx]: e.target.checked }))}
-                      />
-                      <span>{s}</span>
-                    </label>
-                  ))}
+            {!isEditing ? (
+              /* View Mode Readout */
+              <div className="view-props-list">
+                <div className="view-prop-row">
+                  <span className="view-prop-label">
+                    <Calendar size={13} aria-hidden="true" /> Due Date
+                  </span>
+                  <span className={`view-prop-val ${isOverdue ? 'overdue' : isDueToday ? 'today' : !task.dueDate ? 'text-muted' : ''}`}>
+                    {task.dueDate ? friendlyDate(task.dueDate, today) : 'No due date'}
+                    {task.dueTime ? ` (${task.dueTime})` : ''}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  className="btn-primary mini"
-                  disabled={!Object.values(selectedAiSubs).some(Boolean)}
-                  onClick={() => void handleApplyAiSubtasks()}
-                  style={{ height: 26, fontSize: 11, padding: '0 10px' }}
+
+                <div className="view-prop-row">
+                  <span className="view-prop-label">
+                    <Folder size={13} aria-hidden="true" /> Project
+                  </span>
+                  <span className="view-prop-val">{projectName}</span>
+                </div>
+
+                <div className="view-prop-row">
+                  <span className="view-prop-label">
+                    <Flag size={13} aria-hidden="true" /> Priority
+                  </span>
+                  <span className={`view-prop-val prio-badge prio-${task.priority}`}>
+                    {task.priority === 1 ? 'P1 - High' : task.priority === 2 ? 'P2 - Medium' : task.priority === 3 ? 'P3 - Low' : 'None'}
+                  </span>
+                </div>
+
+                {goalName && (
+                  <div className="view-prop-row">
+                    <span className="view-prop-label">
+                      <Target size={13} aria-hidden="true" /> Goal
+                    </span>
+                    <span className="view-prop-val">{goalName}</span>
+                  </div>
+                )}
+
+                {task.recurrence && (
+                  <div className="view-prop-row">
+                    <span className="view-prop-label">
+                      <Repeat size={13} aria-hidden="true" /> Repeats
+                    </span>
+                    <span className="view-prop-val">{describeRecurrence(task.recurrence)}</span>
+                  </div>
+                )}
+
+                <TaskFocus
+                  id={task.id}
+                  runningHere={Boolean(runningHere)}
+                  running={Boolean(running)}
+                  clock={runningHere && running && <span className="focus-clock num">{formatClock(sessionSeconds(running, focusNow))}</span>}
                 >
-                  Add selected subtasks
-                </button>
+                  {focusSessions && focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ? (
+                    <span className="focus-total num">
+                      {formatDuration(focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ?? 0)} total
+                    </span>
+                  ) : null}
+                  {props.onOpenFocusWorkspace && runningHere && (
+                    <button
+                      type="button"
+                      className="btn-secondary mini"
+                      onClick={() => props.onOpenFocusWorkspace!(task.id)}
+                      title="Open fullscreen focus workspace"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Maximize2 size={12} aria-hidden="true" />
+                      Workspace
+                    </button>
+                  )}
+                </TaskFocus>
+              </div>
+            ) : (
+              /* Edit Mode Controls */
+              <>
+                <TaskDateField id={task.id} field="dueDate" value={task.dueDate ?? ''} label="Due date" type="date" />
+                {task.dueDate && (
+                  <TaskDateField id={task.id} field="dueTime" value={task.dueTime ?? ''} label="Deadline time (optional)" type="time" />
+                )}
+
+                <TaskLinkField id={task.id} field="projectId" value={task.projectId} label="Project">
+                  {projectTree(projects).map(({ project: p, depth }) => (
+                    <option key={p.id} value={p.id}>
+                      {' '.repeat(depth)}{depth > 0 ? '– ' : ''}{p.name}
+                    </option>
+                  ))}
+                </TaskLinkField>
+
+                <TaskPriority id={task.id} priority={task.priority} />
+
+                <TaskLinkField id={task.id} field="goalId" value={task.goalId ?? ''} label="Goal">
+                  <option value="">No goal</option>
+                  {(goals ?? []).filter((g) => g.status === 'active').map((g) => (
+                    <option key={g.id} value={g.id}>{g.title}</option>
+                  ))}
+                  {task.goalId && !(goals ?? []).some((g) => g.id === task.goalId && g.status === 'active') && (
+                    <option value={task.goalId} disabled>
+                      {(goals ?? []).find((g) => g.id === task.goalId)?.title ?? 'Linked goal'} (archived)
+                    </option>
+                  )}
+                </TaskLinkField>
+
+                <TaskRecurrence task={task} />
+                {task.recurrence && task.dueDate && task.status !== 'done' && <TaskSkip task={task} />}
+                {(task.skippedDates?.length ?? 0) > 0 && (
+                  <p className="date-sub">Skipped: {(task.skippedDates ?? []).join(', ')}</p>
+                )}
+
+                <TaskPin id={task.id} pinned={task.pinned} />
+
+                <TaskFocus
+                  id={task.id}
+                  runningHere={Boolean(runningHere)}
+                  running={Boolean(running)}
+                  clock={runningHere && running && <span className="focus-clock num">{formatClock(sessionSeconds(running, focusNow))}</span>}
+                >
+                  {focusSessions && focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ? (
+                    <span className="focus-total num">
+                      {formatDuration(focusTotals(focusSessions, todayStr(), focusNow).perTask.get(task.id) ?? 0)} total
+                    </span>
+                  ) : null}
+                  {props.onOpenFocusWorkspace && runningHere && (
+                    <button
+                      type="button"
+                      className="btn-secondary mini"
+                      onClick={() => props.onOpenFocusWorkspace!(task.id)}
+                      title="Open fullscreen focus workspace"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Maximize2 size={12} aria-hidden="true" />
+                      Workspace
+                    </button>
+                  )}
+                </TaskFocus>
               </>
             )}
           </div>
-        )}
-        {aiSubtaskNotice && (
-          <p style={{ fontSize: 12, color: 'var(--accent, #0f766e)', margin: '4px 0 6px' }}>✓ {aiSubtaskNotice}</p>
-        )}
 
-        {totalSubs > 0 && (
-          <div
-            className="subtask-progress-bar"
-            role="progressbar"
-            aria-valuenow={progressPercent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Subtask progress"
-          >
-            <div className="subtask-progress-fill" style={{ width: `${progressPercent}%` }} />
-          </div>
-        )}
-
-        <div className="subs-list">
-          {(subtasks ?? []).map((s) => (
-            <div key={s.id} className={`sub-row ${s.status === 'done' ? 'done' : ''}`}>
-              <CompletionButton
-                task={s}
-                showFailure
-                className={`checkbox ${s.status === 'done' ? 'checked' : ''}`}
-                label={`${s.status === 'done' ? 'Mark incomplete' : 'Complete'} ${s.title}`}
-              >
-                {s.status === 'done' ? <Check size={12} strokeWidth={2.5} aria-hidden="true" /> : null}
-              </CompletionButton>
-              <span>{s.title}</span>
-            </div>
-          ))}
-          {totalSubs === 0 && !isEditing && (
-            <p className="detail-view-note-empty" onClick={() => setIsEditing(true)}>
-              No subtasks. Click to add subtasks…
-            </p>
-          )}
-        </div>
-        {isEditing && <SubtaskAdd task={task} />}
-      </div>
-
-      {/* Execution Context Section: Blockers & Tags */}
-      {(!isEditing && (blockers.length > 0 || (task.tags?.length ?? 0) > 0)) || isEditing ? (
-        <div className="detail-card detail-context">
-          {(isEditing || blockers.length > 0) && (
-            <>
-              <div className="detail-card-head">
-                <ShieldAlert size={13} strokeWidth={2} aria-hidden="true" />
-                <h3>Blocked by</h3>
-              </div>
-              {isEditing ? (
-                <TaskBlockers task={task} tasks={allTasks ?? []} />
-              ) : (
-                <div className="subs-list">
-                  {blockers.map((b) => (
-                    <div key={b.id} className={`sub-row ${b.status === 'done' ? 'done' : ''}`}>
-                      <span className={`dep-dot ${b.status}`} />
-                      <span style={{ flex: 1 }}>{b.title}</span>
+          {/* Execution Context Section: Blockers & Tags */}
+          {(!isEditing && (blockers.length > 0 || (task.tags?.length ?? 0) > 0)) || isEditing ? (
+            <div className="detail-card detail-context">
+              {(isEditing || blockers.length > 0) && (
+                <>
+                  <div className="detail-card-head">
+                    <ShieldAlert size={13} strokeWidth={2} aria-hidden="true" />
+                    <h3>Blocked by</h3>
+                  </div>
+                  {isEditing ? (
+                    <TaskBlockers task={task} tasks={allTasks ?? []} />
+                  ) : (
+                    <div className="subs-list">
+                      {blockers.map((b) => (
+                        <div key={b.id} className={`sub-row ${b.status === 'done' ? 'done' : ''}`}>
+                          <span className={`dep-dot ${b.status}`} />
+                          <span style={{ flex: 1 }}>{b.title}</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  )}
+                </>
               )}
-            </>
-          )}
 
-          {(isEditing || (task.tags?.length ?? 0) > 0) && (
-            <>
-              <div className="detail-card-head" style={{ marginTop: isEditing || blockers.length > 0 ? '6px' : '0' }}>
-                <Tag size={13} strokeWidth={2} aria-hidden="true" />
-                <h3>Tags</h3>
-              </div>
-              {isEditing ? (
-                <TaskTags taskId={task.id} tags={task.tags ?? []} />
-              ) : (
-                <div className="chips">
-                  {(task.tags ?? []).map((tag) => (
-                    <span key={tag} className="chip">#{tag}</span>
-                  ))}
-                </div>
+              {(isEditing || (task.tags?.length ?? 0) > 0) && (
+                <>
+                  <div className="detail-card-head" style={{ marginTop: isEditing || blockers.length > 0 ? '6px' : '0' }}>
+                    <Tag size={13} strokeWidth={2} aria-hidden="true" />
+                    <h3>Tags</h3>
+                  </div>
+                  {isEditing ? (
+                    <TaskTags taskId={task.id} tags={task.tags ?? []} />
+                  ) : (
+                    <div className="chips">
+                      {(task.tags ?? []).map((tag) => (
+                        <span key={tag} className="chip">#{tag}</span>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {/* Notes Section */}
-      <div className="detail-card detail-notes-card">
-        <div className="detail-card-head">
-          <FileText size={13} strokeWidth={2} aria-hidden="true" />
-          <h3>Notes</h3>
-          {task.noteId && sourceNote && (
-            <button
-              type="button"
-              className="note-source-pill"
-              onClick={() => props.onOpenNote(task.noteId!)}
-            >
-              <StickyNote size={12} strokeWidth={2} aria-hidden="true" />
-              From note: {sourceNote.title || 'Untitled'}
-            </button>
-          )}
-        </div>
-
-        {!isEditing ? (
-          task.note?.trim() ? (
-            <div
-              className="detail-view-note-content"
-              title="Click to edit notes"
-              onClick={() => setIsEditing(true)}
-            >
-              {task.note}
             </div>
-          ) : (
-            <p
-              className="detail-view-note-empty"
-              onClick={() => setIsEditing(true)}
-            >
-              No notes yet. Click to add notes…
-            </p>
-          )
-        ) : (
-          <NoteEditor
-            collection="tasks"
-            key={task.id}
-            docKey={task.id}
-            note={task.note}
-            noteDoc={task.noteDoc}
-            onSave={(doc, text) => updateTask(task.id, { noteDoc: doc, note: text })}
-          />
-        )}
-      </div>
+          ) : null}
 
-      {/* Attachments Section */}
-      <div className="detail-card detail-attachments">
-        <Attachments taskId={task.id} />
-      </div>
+          {/* Attachments Section */}
+          <div className="detail-card detail-attachments">
+            <Attachments taskId={task.id} />
+          </div>
 
-      {/* Danger Zone: Delete Task (available in Edit Mode) */}
-      {isEditing && (
-        <div className="detail-card detail-danger-card">
-          <TaskDelete task={task} onClose={props.onClose} />
+          {/* Danger Zone: Delete Task (available in Edit Mode) */}
+          {isEditing && (
+            <div className="detail-card detail-danger-card">
+              <TaskDelete task={task} onClose={props.onClose} />
+            </div>
+          )}
         </div>
-      )}
+
+        <div className="detail-grid-right">
+          {/* Subtasks Section */}
+          <div className="detail-card detail-subtasks">
+            <div className="detail-card-head">
+              <div className="subtask-head-title">
+                <CheckSquare size={13} strokeWidth={2} aria-hidden="true" />
+                <h3>Subtasks</h3>
+              </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {aiSettings.enabled && (
+                  <button
+                    type="button"
+                    className="subtask-ai-trigger mini"
+                    onClick={() => void handleGenerateSubtasks()}
+                    title="Suggest subtasks with AI"
+                    aria-label="Suggest subtasks with AI"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '2px 7px', height: 24 }}
+                  >
+                    <Sparkles size={11} aria-hidden="true" />
+                    <span>Suggest</span>
+                  </button>
+                )}
+                {totalSubs > 0 && (
+                  <span className="subtask-count-pill">{doneSubs} of {totalSubs}</span>
+                )}
+              </div>
+            </div>
+
+            {aiSettings.enabled && aiSubtaskOpen && (
+              <div className="ai-subtask-box" style={{ background: 'var(--surface-2, #f8fafc)', border: '1px solid var(--border, #e2e8f0)', borderRadius: 6, padding: 10, margin: '8px 0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <strong style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <Sparkles size={12} color="var(--accent, #0f766e)" /> AI Suggestions
+                  </strong>
+                  <button type="button" className="mini" onClick={() => setAiSubtaskOpen(false)} style={{ height: 22, fontSize: 11 }}>Cancel</button>
+                </div>
+                {aiSubtaskLoading ? (
+                  <p style={{ fontSize: 12, margin: '4px 0', color: 'var(--muted, #64748b)' }}>Generating actionable subtasks…</p>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, margin: '6px 0 10px' }}>
+                      {aiSuggestions.map((s, idx) => (
+                        <label key={idx} style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 12, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={selectedAiSubs[idx] ?? false}
+                            onChange={(e) => setSelectedAiSubs((p) => ({ ...p, [idx]: e.target.checked }))}
+                          />
+                          <span>{s}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-primary mini"
+                      disabled={!Object.values(selectedAiSubs).some(Boolean)}
+                      onClick={() => void handleApplyAiSubtasks()}
+                      style={{ height: 26, fontSize: 11, padding: '0 10px' }}
+                    >
+                      Add selected subtasks
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {aiSubtaskNotice && (
+              <p style={{ fontSize: 12, color: 'var(--accent, #0f766e)', margin: '4px 0 6px' }}>✓ {aiSubtaskNotice}</p>
+            )}
+
+            {totalSubs > 0 && (
+              <div
+                className="subtask-progress-bar"
+                role="progressbar"
+                aria-valuenow={progressPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Subtask progress"
+              >
+                <div className="subtask-progress-fill" style={{ width: `${progressPercent}%` }} />
+              </div>
+            )}
+
+            <div className="subs-list">
+              {(subtasks ?? []).map((s) => (
+                <div key={s.id} className={`sub-row ${s.status === 'done' ? 'done' : ''}`}>
+                  <CompletionButton
+                    task={s}
+                    showFailure
+                    className={`checkbox ${s.status === 'done' ? 'checked' : ''}`}
+                    label={`${s.status === 'done' ? 'Mark incomplete' : 'Complete'} ${s.title}`}
+                  >
+                    {s.status === 'done' ? <Check size={12} strokeWidth={2.5} aria-hidden="true" /> : null}
+                  </CompletionButton>
+                  <span>{s.title}</span>
+                </div>
+              ))}
+              {totalSubs === 0 && !isEditing && (
+                <p className="detail-view-note-empty" onClick={() => setIsEditing(true)}>
+                  No subtasks. Click to add subtasks…
+                </p>
+              )}
+            </div>
+            {isEditing && <SubtaskAdd task={task} />}
+          </div>
+
+          {/* Notes Section */}
+          <div className="detail-card detail-notes-card">
+            <div className="detail-card-head">
+              <FileText size={13} strokeWidth={2} aria-hidden="true" />
+              <h3>Notes</h3>
+              {task.noteId && sourceNote && (
+                <button
+                  type="button"
+                  className="note-source-pill"
+                  onClick={() => props.onOpenNote(task.noteId!)}
+                >
+                  <StickyNote size={12} strokeWidth={2} aria-hidden="true" />
+                  From note: {sourceNote.title || 'Untitled'}
+                </button>
+              )}
+            </div>
+
+            {!isEditing ? (
+              task.note?.trim() ? (
+                <div
+                  className="detail-view-note-content"
+                  title="Click to edit notes"
+                  onClick={() => setIsEditing(true)}
+                >
+                  {task.note}
+                </div>
+              ) : (
+                <p
+                  className="detail-view-note-empty"
+                  onClick={() => setIsEditing(true)}
+                >
+                  No notes yet. Click to add notes…
+                </p>
+              )
+            ) : (
+              <NoteEditor
+                collection="tasks"
+                key={task.id}
+                docKey={task.id}
+                note={task.note}
+                noteDoc={task.noteDoc}
+                onSave={(doc, text) => updateTask(task.id, { noteDoc: doc, note: text })}
+              />
+            )}
+          </div>
+        </div>
+      </div>
     </aside>
   );
 }

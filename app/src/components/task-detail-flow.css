@@ -1,9 +1,9 @@
 /* Task Detail Flow & Grouped Cards Styling */
 
 .detail {
-  width: var(--detail-w, 420px);
+  width: var(--detail-w, 520px);
   min-width: 320px;
-  max-width: 900px;
+  max-width: min(1400px, 92vw);
   flex-shrink: 0;
   background: var(--surface);
   border-left: 1px solid var(--border);
@@ -20,6 +20,46 @@
 .detail.is-resizing {
   user-select: none;
   cursor: col-resize !important;
+}
+
+/* 2-Column Adaptive Layout Grid */
+.detail-body-grid,
+.detail-grid-left,
+.detail-grid-right {
+  display: contents;
+}
+
+/* Default single-column flow ordering */
+.detail-properties { order: 1; }
+.detail-subtasks { order: 2; }
+.detail-context { order: 3; }
+.detail-notes-card { order: 4; }
+.detail-attachments { order: 5; }
+.detail-danger-card { order: 6; }
+
+/* Wide (>= 720px) 2-column layout */
+.detail.is-wide .detail-body-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) minmax(340px, 1.25fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.detail.is-wide .detail-grid-left,
+.detail.is-wide .detail-grid-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.detail.is-wide .detail-properties,
+.detail.is-wide .detail-subtasks,
+.detail.is-wide .detail-context,
+.detail.is-wide .detail-notes-card,
+.detail.is-wide .detail-attachments,
+.detail.is-wide .detail-danger-card {
+  order: unset;
 }
 
 /* Resize Handle on Left Edge */
@@ -641,6 +681,20 @@
   .detail-resizer {
     display: none !important;
   }
+
+  .detail.is-wide .detail-body-grid {
+    display: contents;
+  }
+  .detail.is-wide .detail-grid-left,
+  .detail.is-wide .detail-grid-right {
+    display: contents;
+  }
+  .detail.is-wide .detail-properties { order: 1; }
+  .detail.is-wide .detail-subtasks { order: 2; }
+  .detail.is-wide .detail-context { order: 3; }
+  .detail.is-wide .detail-notes-card { order: 4; }
+  .detail.is-wide .detail-attachments { order: 5; }
+  .detail.is-wide .detail-danger-card { order: 6; }
 
   .detail-head {
     position: sticky;

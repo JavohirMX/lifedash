@@ -865,7 +865,7 @@ h2 { font-family: var(--font-display); font-size: var(--fs-section); font-weight
 
 /* ---------- Detail panel ---------- */
 .detail {
-  width: 360px;
+  width: 520px;
   flex-shrink: 0;
   background: var(--surface);
   border-left: 1px solid var(--border);
@@ -3392,7 +3392,7 @@ main.schedule-main { max-width: var(--page-planning); width: 100%; min-width: 0;
 }
 main { min-width: 0; }
 @media(min-width:721px) and (max-width:1100px) {
- .detail { position: fixed; right: 0; top: 0; bottom: 0; width: 400px; z-index: 25; box-shadow: var(--shadow-float); }
+ .detail { position: fixed; right: 0; top: 0; bottom: 0; width: min(var(--detail-w, 520px), calc(100vw - 48px)); z-index: 25; box-shadow: var(--shadow-float); }
 }
 /* The wall display uses the screen rather than the app's reading-column cap. */
 main.tv-grid { max-width: none; width: 100%; }
