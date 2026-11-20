@@ -329,6 +329,7 @@
 .capture-project-chips,
 .capture-priority-chips,
 .capture-time-chips,
+.capture-duration-chips,
 .capture-tags-chips {
   display: flex;
   flex-wrap: wrap;
@@ -340,6 +341,7 @@
 .capture-project-chips button,
 .capture-priority-chips button,
 .capture-time-chips button,
+.capture-duration-chips button,
 .capture-tags-chips button {
   min-height: 32px;
   padding: 4px 10px;
@@ -359,6 +361,7 @@
 .capture-project-chips button:hover,
 .capture-priority-chips button:hover,
 .capture-time-chips button:hover,
+.capture-duration-chips button:hover,
 .capture-tags-chips button:hover {
   background: var(--surface-2);
   border-color: var(--control, var(--border));
@@ -368,6 +371,7 @@
 .capture-project-chips [aria-pressed='true'],
 .capture-priority-chips [aria-pressed='true'],
 .capture-time-chips [aria-pressed='true'],
+.capture-duration-chips [aria-pressed='true'],
 .capture-tags-chips [aria-pressed='true'] {
   background: var(--accent-soft, rgba(15, 118, 110, 0.12));
   border-color: var(--accent);

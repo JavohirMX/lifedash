@@ -108,6 +108,18 @@ describe('addTask', () => {
     const t = await addTask({ title: 'One-off', projectId: '' });
     expect(t.recurrence).toBeNull();
   });
+
+  it('persists durationMinutes when given', async () => {
+    const t = await addTask({ title: 'Study session', projectId: '', durationMinutes: 45 });
+    expect(t.durationMinutes).toBe(45);
+    expect(rows.tasks[0].durationMinutes).toBe(45);
+  });
+
+  it('defaults durationMinutes to null when none is given', async () => {
+    const t = await addTask({ title: 'Quick task', projectId: '' });
+    expect(t.durationMinutes).toBeNull();
+    expect(rows.tasks[0].durationMinutes).toBeNull();
+  });
 });
 
 describe('deleteTask', () => {

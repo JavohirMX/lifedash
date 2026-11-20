@@ -6,6 +6,7 @@ import { addTask } from '../repo';
 import { parseQuickAdd, describeRecurrence, makeRecurrence } from '../logic';
 import { parseNatural } from '../natural';
 import { todayStr, friendlyDate, addDays } from '../dates';
+import { fmtD } from '../duration';
 import {
   getCaretToken,
   getAutocompleteItems,
@@ -46,6 +47,7 @@ export default function QuickAdd(props: {
   const [chosenDate, setChosenDate] = useState<string | null | undefined>(undefined);
   const [chosenTime, setChosenTime] = useState<string | null | undefined>(undefined);
   const [chosenPriority, setChosenPriority] = useState<number | undefined>(undefined);
+  const [chosenDuration, setChosenDuration] = useState<number | null | undefined>(undefined);
   const [chosenRecurrence, setChosenRecurrence] = useState<string | null | undefined>(undefined);
   const [extraTags, setExtraTags] = useState<string[]>([]);
 
@@ -152,6 +154,10 @@ export default function QuickAdd(props: {
       props.captureProjects && chosenPriority !== undefined
         ? chosenPriority
         : nat.priority ?? 0;
+    const curDuration =
+      props.captureProjects && chosenDuration !== undefined
+        ? chosenDuration
+        : nat.durationMinutes ?? null;
     const curRecurrence =
       props.captureProjects && chosenRecurrence !== undefined
         ? chosenRecurrence
@@ -168,6 +174,7 @@ export default function QuickAdd(props: {
         projectId: targetProjectId,
         dueDate: curDate,
         dueTime: curTime,
+        durationMinutes: curDuration,
         recurrence: curRecurrence,
         priority: curPriority,
         note: curNote || undefined,
@@ -184,6 +191,7 @@ export default function QuickAdd(props: {
     setChosenProject(undefined);
     setChosenDate(undefined);
     setChosenTime(undefined);
+    setChosenDuration(undefined);
     setChosenPriority(undefined);
     setChosenRecurrence(undefined);
     setExtraTags([]);
@@ -236,7 +244,7 @@ export default function QuickAdd(props: {
   };
 
   const handleRemoveDetected = (
-    kind: 'project' | 'date' | 'time' | 'priority' | 'tag' | 'recurrence',
+    kind: 'project' | 'date' | 'time' | 'priority' | 'tag' | 'recurrence' | 'duration',
     value?: string,
   ) => {
     const stripped = stripTokenFromText(title, kind, value, allProjects);
@@ -246,6 +254,7 @@ export default function QuickAdd(props: {
     if (kind === 'project') setChosenProject(undefined);
     if (kind === 'date') setChosenDate(undefined);
     if (kind === 'time') setChosenTime(undefined);
+    if (kind === 'duration') setChosenDuration(undefined);
     if (kind === 'priority') setChosenPriority(undefined);
     if (kind === 'recurrence') setChosenRecurrence(undefined);
     if (kind === 'tag' && value) {
@@ -322,6 +331,10 @@ export default function QuickAdd(props: {
     props.captureProjects && chosenPriority !== undefined
       ? chosenPriority
       : natural.priority ?? 0;
+  const finalDuration =
+    props.captureProjects && chosenDuration !== undefined
+      ? chosenDuration
+      : natural.durationMinutes ?? null;
   const finalRecurrence =
     props.captureProjects && chosenRecurrence !== undefined
       ? chosenRecurrence
@@ -331,7 +344,7 @@ export default function QuickAdd(props: {
   const detectedChips = useMemo(() => {
     const list: Array<{
       id: string;
-      kind: 'project' | 'date' | 'time' | 'priority' | 'tag' | 'recurrence';
+      kind: 'project' | 'date' | 'time' | 'priority' | 'tag' | 'recurrence' | 'duration';
       label: string;
       value?: string;
       color?: string;
@@ -370,6 +383,16 @@ export default function QuickAdd(props: {
       });
     }
 
+    if (finalDuration) {
+      list.push({
+        id: 'chip-dur',
+        kind: 'duration',
+        label: fmtD(finalDuration),
+        value: String(finalDuration),
+        icon: <Clock size={12} aria-hidden="true" />,
+      });
+    }
+
     if (finalPriority > 0) {
       list.push({
         id: 'chip-priority',
@@ -400,7 +423,7 @@ export default function QuickAdd(props: {
     }
 
     return list;
-  }, [allProjects, effectiveProjectId, finalDate, finalTime, finalPriority, finalRecurrence, finalTags]);
+  }, [allProjects, effectiveProjectId, finalDate, finalTime, finalDuration, finalPriority, finalRecurrence, finalTags]);
 
   const hint = (() => {
     if (!title.trim()) return null;
@@ -410,6 +433,7 @@ export default function QuickAdd(props: {
     if (projName && effectiveProjectId !== 'inbox') bits.push(projName);
     if (nat.dueDate) bits.push(friendlyDate(nat.dueDate, todayStr()));
     if (nat.dueTime) bits.push(nat.dueTime);
+    if (nat.durationMinutes) bits.push(fmtD(nat.durationMinutes));
     if (nat.recurrence) bits.push(describeRecurrence(nat.recurrence));
     if (nat.priority) bits.push(`P${nat.priority}`);
     if (parsed.tags.length) bits.push(parsed.tags.map((t) => `#${t}`).join(' '));
@@ -832,6 +856,70 @@ export default function QuickAdd(props: {
                 >
                   Weekly
                 </button>
+              </div>
+            </div>
+
+            <div className="capture-option-block">
+              <span className="capture-option-label">Duration</span>
+              <div className="capture-duration-chips" role="group" aria-label="Estimated duration">
+                <button
+                  type="button"
+                  className="mini"
+                  aria-pressed={finalDuration === 15}
+                  onClick={() => setChosenDuration(15)}
+                >
+                  15m
+                </button>
+                <button
+                  type="button"
+                  className="mini"
+                  aria-pressed={finalDuration === 30}
+                  onClick={() => setChosenDuration(30)}
+                >
+                  30m
+                </button>
+                <button
+                  type="button"
+                  className="mini"
+                  aria-pressed={finalDuration === 45}
+                  onClick={() => setChosenDuration(45)}
+                >
+                  45m
+                </button>
+                <button
+                  type="button"
+                  className="mini"
+                  aria-pressed={finalDuration === 60}
+                  onClick={() => setChosenDuration(60)}
+                >
+                  1h
+                </button>
+                <button
+                  type="button"
+                  className="mini"
+                  aria-pressed={finalDuration === 120}
+                  onClick={() => setChosenDuration(120)}
+                >
+                  2h
+                </button>
+                <button
+                  type="button"
+                  className="mini"
+                  aria-pressed={chosenDuration === null}
+                  onClick={() => setChosenDuration(null)}
+                >
+                  None
+                </button>
+                {chosenDuration !== undefined && (
+                  <button
+                    type="button"
+                    className="mini"
+                    aria-pressed={chosenDuration === undefined}
+                    onClick={() => setChosenDuration(undefined)}
+                  >
+                    Use parsed
+                  </button>
+                )}
               </div>
             </div>
 

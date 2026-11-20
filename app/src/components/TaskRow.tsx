@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { Calendar, Check, Flag, Repeat } from 'lucide-react';
+import { Calendar, Check, Clock, Flag, Repeat } from 'lucide-react';
 import type { Task } from '../types';
 import { togglePin, updateTask } from '../repo';
 import { requestComplete } from '../completionPrompt';
 import { describeRecurrence, subtaskProgress, activeBlockers, normalizeTask } from '../logic';
 import { addDays, friendlyDate, todayStr } from '../dates';
+import { fmtD } from '../duration';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
 
 export default function TaskRow(props: {
@@ -81,6 +82,12 @@ export default function TaskRow(props: {
             <Flag size={12} strokeWidth={2} aria-label={`Priority ${task.priority}`} className={`prio prio-${task.priority}`} />
           )}
           {task.dueTime && <span className="time-chip">{task.dueTime}</span>}
+          {task.durationMinutes ? (
+            <span className="duration-chip" title={`Estimated duration: ${fmtD(task.durationMinutes)}`}>
+              <Clock size={11} strokeWidth={2} aria-hidden="true" />
+              <span>{fmtD(task.durationMinutes)}</span>
+            </span>
+          ) : null}
           {props.showDate && task.dueDate && (
             <span className={`due ${overdue ? 'overdue' : task.dueDate === today ? 'today' : ''}`}>
               {friendlyDate(task.dueDate, today)}

@@ -8,12 +8,12 @@ export interface CaretToken {
   end: number;
   prefix: string;
   query: string;
-  kind: 'project' | 'tag' | 'priority' | 'date' | 'time' | null;
+  kind: 'project' | 'tag' | 'priority' | 'date' | 'time' | 'duration' | null;
 }
 
 export interface AutocompleteItem {
   id: string;
-  kind: 'project' | 'tag' | 'priority' | 'date' | 'time' | 'recurrence';
+  kind: 'project' | 'tag' | 'priority' | 'date' | 'time' | 'recurrence' | 'duration';
   label: string;
   detail?: string;
   insertText: string;
@@ -22,7 +22,7 @@ export interface AutocompleteItem {
 
 export interface QuickSuggestion {
   id: string;
-  kind: 'date' | 'time' | 'priority' | 'project' | 'tag';
+  kind: 'date' | 'time' | 'priority' | 'project' | 'tag' | 'duration';
   label: string;
   insertText: string;
   color?: string;
@@ -73,6 +73,13 @@ export function getCaretToken(text: string, caretIndex: number): CaretToken | nu
     const prefix = '#';
     const query = word.slice(1);
     return { word, start, end, prefix, query, kind: 'tag' };
+  }
+
+  // Duration trigger: starts with ~
+  if (word.startsWith('~')) {
+    const prefix = '~';
+    const query = word.slice(1);
+    return { word, start, end, prefix, query, kind: 'duration' };
   }
 
   // Priority trigger: p1, p2, p3, p, !1, !2, !3, !
@@ -198,6 +205,25 @@ export function getAutocompleteItems(
     return candidates.filter((c) => c.insertText.toLowerCase().includes(q) || c.label.toLowerCase().includes(q)).slice(0, 6);
   }
 
+  if (token.kind === 'duration') {
+    const q = token.query.toLowerCase().trim();
+    const allDurations: AutocompleteItem[] = [
+      { id: 'dur-15m', kind: 'duration', label: '15m · Quick task', detail: '15 mins', insertText: '~15m' },
+      { id: 'dur-30m', kind: 'duration', label: '30m · Short focus', detail: '30 mins', insertText: '~30m' },
+      { id: 'dur-45m', kind: 'duration', label: '45m · Standard session', detail: '45 mins', insertText: '~45m' },
+      { id: 'dur-1h', kind: 'duration', label: '1h · Deep work', detail: '60 mins', insertText: '~1h' },
+      { id: 'dur-1h30m', kind: 'duration', label: '1h 30m · Extended focus', detail: '90 mins', insertText: '~1h 30m' },
+      { id: 'dur-2h', kind: 'duration', label: '2h · Major milestone', detail: '120 mins', insertText: '~2h' },
+    ];
+    if (!q) return allDurations;
+    return allDurations.filter(
+      (d) =>
+        d.insertText.toLowerCase().includes(q) ||
+        d.label.toLowerCase().includes(q) ||
+        d.detail?.toLowerCase().includes(q),
+    );
+  }
+
   return [];
 }
 
@@ -228,7 +254,7 @@ export function applyAutocomplete(
  */
 export function stripTokenFromText(
   text: string,
-  kind: 'project' | 'date' | 'time' | 'priority' | 'tag' | 'recurrence',
+  kind: 'project' | 'date' | 'time' | 'priority' | 'tag' | 'recurrence' | 'duration',
   value?: string,
   projects?: Project[],
 ): string {
@@ -272,6 +298,11 @@ export function stripTokenFromText(
   } else if (kind === 'recurrence') {
     updated = updated.replace(
       /(?:^|\s)every\s+(?:day|morning|evening|week|month|weekend|weekday|other\s+(?:day|week)|\d+\s+days?|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun))\b/gi,
+      ' ',
+    );
+  } else if (kind === 'duration') {
+    updated = updated.replace(
+      /(?:^|\s)(?:for\s+|takes\s+)?(?:~\s*)?(?:\d+(?:[.,]\d+)?\s*(?:h|hr|hrs|hour|hours)\s*\d+\s*(?:m|min|mins|minute|minutes)?|\d+(?:[.,]\d+)?\s*(?:h|hr|hrs|hour|hours|min|mins|minute|minutes)|\d+m)\b/gi,
       ' ',
     );
   }

@@ -108,3 +108,33 @@ describe('parseNatural - priority and recurrence', () => {
     expect(n.recurrence).toContain('INTERVAL=4');
   });
 });
+
+describe('parseNatural - duration estimates', () => {
+  it('parses tilde durations (~30m, ~1h, ~1.5h)', () => {
+    expect(parse('Review code ~30m')).toMatchObject({ title: 'Review code', durationMinutes: 30 });
+    expect(parse('Deep work ~1h tomorrow')).toMatchObject({ title: 'Deep work', durationMinutes: 60, dueDate: '2026-10-21' });
+    expect(parse('Study ~1.5h')).toMatchObject({ title: 'Study', durationMinutes: 90 });
+  });
+
+  it('parses for and takes prepositions', () => {
+    expect(parse('Read book for 45 mins')).toMatchObject({ title: 'Read book', durationMinutes: 45 });
+    expect(parse('Design review for 1 hour')).toMatchObject({ title: 'Design review', durationMinutes: 60 });
+    expect(parse('Write proposal takes 2 hours')).toMatchObject({ title: 'Write proposal', durationMinutes: 120 });
+    expect(parse('Task takes 30m')).toMatchObject({ title: 'Task', durationMinutes: 30 });
+    expect(parse('Deep work for 1 hour 30 mins')).toMatchObject({ title: 'Deep work', durationMinutes: 90 });
+  });
+
+  it('parses standalone duration units', () => {
+    expect(parse('Sprint retro 45m')).toMatchObject({ title: 'Sprint retro', durationMinutes: 45 });
+    expect(parse('Client call 1h')).toMatchObject({ title: 'Client call', durationMinutes: 60 });
+    expect(parse('Workout 1h 30m')).toMatchObject({ title: 'Workout', durationMinutes: 90 });
+    expect(parse('Bug fix 2 hours')).toMatchObject({ title: 'Bug fix', durationMinutes: 120 });
+  });
+
+  it('does not confuse relative deadline "in 2 hours" with estimated duration', () => {
+    // Relative deadline sets dueTime, not durationMinutes
+    const r = parse('Quick check in 2 hours');
+    expect(r.dueTime).toBe('14:00');
+    expect(r.durationMinutes ?? null).toBeNull();
+  });
+});

@@ -827,7 +827,8 @@ h2 { font-family: var(--font-display); font-size: var(--fs-section); font-weight
 .task-meta svg { vertical-align: -2px; }
 .due.today { color: var(--warning); }
 .due.overdue { color: var(--negative); }
-.rec, .time-chip, .subs { color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+.rec, .time-chip, .duration-chip, .subs { color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+.duration-chip { display: inline-flex; align-items: center; gap: 3px; }
 .due { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: -0.01em; }
 .blocked-by { color: var(--warning); }
 .tag { color: var(--accent); }
@@ -865,7 +866,7 @@ h2 { font-family: var(--font-display); font-size: var(--fs-section); font-weight
 
 /* ---------- Detail panel ---------- */
 .detail {
-  width: 520px;
+  width: var(--detail-w, 520px);
   flex-shrink: 0;
   background: var(--surface);
   border-left: 1px solid var(--border);

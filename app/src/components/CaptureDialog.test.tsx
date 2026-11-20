@@ -60,6 +60,14 @@ describe('CaptureDialog Component', () => {
     expect(markup).toContain('P2');
     expect(markup).toContain('P3');
 
+    // Duration chips
+    expect(markup).toContain('aria-label="Estimated duration"');
+    expect(markup).toContain('15m');
+    expect(markup).toContain('30m');
+    expect(markup).toContain('45m');
+    expect(markup).toContain('1h');
+    expect(markup).toContain('2h');
+
     // Preview
     expect(markup).toContain('aria-label="Task preview"');
     expect(markup).toContain('<strong>Will add</strong>');

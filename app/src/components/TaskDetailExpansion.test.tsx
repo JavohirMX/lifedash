@@ -76,15 +76,25 @@ describe('TaskDetail Sidebar Expansion', () => {
       />
     );
 
-    // Maximize button in header actions
+    // Header navigation and edit controls
+    expect(markup).toContain('detail-back-btn');
+    expect(markup).toContain('edit-btn-text');
+    expect(markup).toContain('Edit</span>');
+    expect(markup).toContain('title="Edit task"');
+    expect(markup).toContain('detail-maximize-btn');
     expect(markup).toContain('aria-label="Maximize task details"');
     expect(markup).toContain('title="Maximize task details"');
+
+    // Title row with completion checkbox
+    expect(markup).toContain('detail-title-row');
+    expect(markup).toContain('detail-title-checkbox');
 
     // Resizer separator with expanded upper limit and default width
     expect(markup).toContain('role="separator"');
     expect(markup).toContain('aria-orientation="vertical"');
     expect(markup).toContain('aria-valuemin="320"');
     expect(markup).toContain('aria-valuenow="520"');
+    expect(markup).toContain('width:520px');
 
     // 2-column adaptive layout containers and cards
     expect(markup).toContain('detail-body-grid');
@@ -108,6 +118,7 @@ describe('TaskDetail Sidebar Expansion', () => {
     );
 
     expect(markup).toContain('is-wide');
+    expect(markup).toContain('width:850px');
     expect(markup).toContain('--detail-w:850px');
     expect(markup).toContain('aria-valuenow="850"');
   });
@@ -124,6 +135,7 @@ describe('TaskDetail Sidebar Expansion', () => {
     );
 
     expect(markup).toContain('is-wide');
+    expect(markup).toContain('width:1250px');
     expect(markup).toContain('--detail-w:1250px');
     expect(markup).toContain('aria-valuenow="1250"');
   });

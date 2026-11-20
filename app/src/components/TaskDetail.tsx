@@ -19,6 +19,8 @@ import {
   Sparkles,
   Maximize2,
   Minimize2,
+  Save,
+  Clock,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import CompletionButton from './CompletionButton';
@@ -33,6 +35,7 @@ import TaskPriority from './TaskPriority';
 import TaskPin from './TaskPin';
 import TaskLinkField from './TaskLinkField';
 import TaskDateField from './TaskDateField';
+import TaskDurationField from './TaskDurationField';
 import TaskRecurrence from './TaskRecurrence';
 import TaskSkip from './TaskSkip';
 import TaskFocus from './TaskFocus';
@@ -42,6 +45,7 @@ import { togglePin, updateTask, addTask } from '../repo';
 import { todayStr, friendlyDate } from '../dates';
 import { projectTree } from '../projects';
 import { describeRecurrence, blockersOf, normalizeTask } from '../logic';
+import { fmtD } from '../duration';
 import { useAiSettings, loadAiSettings } from '../ai/aiSettings';
 import { requestAdvice, reviewRequest } from '../ai/provider';
 import { parseAiResponse } from '../ai/proposalParser';
@@ -219,10 +223,15 @@ export default function TaskDetail(props: {
 
   function onResizerPointerDown(e: React.PointerEvent) {
     e.preventDefault();
+    try {
+      (e.target as Element).setPointerCapture(e.pointerId);
+    } catch {}
     if (isMaximized) {
       setIsMaximized(false);
     }
     setIsResizing(true);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
     const startX = e.clientX;
     const startWidth = panelWidthRef.current;
 
@@ -230,12 +239,19 @@ export default function TaskDetail(props: {
       const deltaX = startX - moveEvent.clientX;
       const maxW = Math.min(MAX_WIDTH_CAP, Math.floor(window.innerWidth * 0.92));
       const nextW = Math.max(MIN_WIDTH, Math.min(maxW, startWidth + deltaX));
+      panelWidthRef.current = nextW;
       setPanelWidth(nextW);
     }
 
-    function onPointerUp() {
+    function onPointerUp(upEvent: PointerEvent) {
+      try {
+        (e.target as Element).releasePointerCapture(upEvent.pointerId);
+      } catch {}
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
       setIsResizing(false);
       try {
         localStorage.setItem('lifedash-task-detail-width', String(panelWidthRef.current));
@@ -244,6 +260,7 @@ export default function TaskDetail(props: {
 
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
   }
 
   function onResizerDoubleClick() {
@@ -323,7 +340,7 @@ export default function TaskDetail(props: {
     <aside
       ref={panel}
       className={`detail ${isResizing ? 'is-resizing' : ''} ${isWide ? 'is-wide' : ''} ${isMaximized ? 'is-maximized' : ''}`}
-      style={{ '--detail-w': `${panelWidth}px` } as React.CSSProperties}
+      style={{ width: `${panelWidth}px`, '--detail-w': `${panelWidth}px` } as React.CSSProperties}
       aria-label="Task details"
     >
       {/* Draggable Resize Handle */}
@@ -374,19 +391,19 @@ export default function TaskDetail(props: {
               title="Edit task"
               onClick={() => setIsEditing(true)}
             >
-              <Pencil size={13} strokeWidth={2} aria-hidden="true" />
-              <span>Edit</span>
+              <Pencil size={15} strokeWidth={2} aria-hidden="true" />
+              <span className="edit-btn-text">Edit</span>
             </button>
           ) : (
             <button
               type="button"
-              className="edit-toggle-btn active"
-              aria-label="Done editing"
-              title="Done editing"
+              className="edit-toggle-btn active save-btn"
+              aria-label="Save task changes"
+              title="Save changes"
               onClick={() => setIsEditing(false)}
             >
-              <Check size={13} strokeWidth={2.5} aria-hidden="true" />
-              <span>Done</span>
+              <Save size={15} strokeWidth={2} aria-hidden="true" />
+              <span className="edit-btn-text">Save</span>
             </button>
           )}
 
@@ -402,7 +419,7 @@ export default function TaskDetail(props: {
 
           <button
             type="button"
-            className={`detail-action-btn ${isMaximized ? 'active' : ''}`}
+            className={`detail-action-btn detail-maximize-btn ${isMaximized ? 'active' : ''}`}
             aria-label={isMaximized ? 'Restore sidebar width' : 'Maximize task details'}
             title={isMaximized ? 'Restore sidebar width' : 'Maximize task details'}
             onClick={toggleMaximize}
@@ -421,19 +438,32 @@ export default function TaskDetail(props: {
         </div>
       </div>
 
-      {/* Title */}
+      {/* Title & Completion Checkbox */}
       <div className={`detail-title-wrapper ${isDone ? 'task-done' : ''}`}>
-        {!isEditing ? (
-          <h2
-            className="detail-view-title"
-            title="Click to edit task title"
-            onClick={() => setIsEditing(true)}
+        <div className="detail-title-row">
+          <CompletionButton
+            task={task}
+            showFailure
+            className={`checkbox detail-checkbox detail-title-checkbox ${isDone ? 'checked' : ''}`}
+            label={`${isDone ? 'Mark incomplete' : 'Complete'} ${task.title}`}
           >
-            {task.title || 'Untitled task'}
-          </h2>
-        ) : (
-          <TaskTitle id={task.id} title={task.title} />
-        )}
+            {isDone ? <Check size={13} strokeWidth={2.5} aria-hidden="true" /> : null}
+          </CompletionButton>
+
+          <div className="detail-title-content">
+            {!isEditing ? (
+              <h2
+                className="detail-view-title"
+                title="Click to edit task title"
+                onClick={() => setIsEditing(true)}
+              >
+                {task.title || 'Untitled task'}
+              </h2>
+            ) : (
+              <TaskTitle id={task.id} title={task.title} />
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="detail-body-grid">
@@ -455,6 +485,15 @@ export default function TaskDetail(props: {
                   <span className={`view-prop-val ${isOverdue ? 'overdue' : isDueToday ? 'today' : !task.dueDate ? 'text-muted' : ''}`}>
                     {task.dueDate ? friendlyDate(task.dueDate, today) : 'No due date'}
                     {task.dueTime ? ` (${task.dueTime})` : ''}
+                  </span>
+                </div>
+
+                <div className="view-prop-row">
+                  <span className="view-prop-label">
+                    <Clock size={13} aria-hidden="true" /> Duration
+                  </span>
+                  <span className={`view-prop-val ${!task.durationMinutes ? 'text-muted' : ''}`}>
+                    {task.durationMinutes ? fmtD(task.durationMinutes) : 'No estimate'}
                   </span>
                 </div>
 
@@ -524,6 +563,7 @@ export default function TaskDetail(props: {
                 {task.dueDate && (
                   <TaskDateField id={task.id} field="dueTime" value={task.dueTime ?? ''} label="Deadline time (optional)" type="time" />
                 )}
+                <TaskDurationField id={task.id} durationMinutes={task.durationMinutes} />
 
                 <TaskLinkField id={task.id} field="projectId" value={task.projectId} label="Project">
                   {projectTree(projects).map(({ project: p, depth }) => (

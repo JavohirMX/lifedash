@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import TaskPriority from './TaskPriority';
 import TaskDateField from './TaskDateField';
+import TaskDurationField from './TaskDurationField';
 import TaskDelete from './TaskDelete';
 import type { Task } from '../types';
 
@@ -36,6 +37,27 @@ describe('Task Detail Component Improvements', () => {
     );
     expect(markup).not.toContain('date-presets');
     expect(markup).toContain('type="time"');
+  });
+
+  it('TaskDurationField renders quick duration presets and clear button when set', () => {
+    const markup = renderToStaticMarkup(
+      <TaskDurationField id="test-1" durationMinutes={45} />
+    );
+    expect(markup).toContain('15m');
+    expect(markup).toContain('30m');
+    expect(markup).toContain('45m');
+    expect(markup).toContain('1h');
+    expect(markup).toContain('2h');
+    expect(markup).toContain('Clear');
+    expect(markup).toContain('value="45m"');
+  });
+
+  it('TaskDurationField does not render clear button when no duration is set', () => {
+    const markup = renderToStaticMarkup(
+      <TaskDurationField id="test-1" durationMinutes={null} />
+    );
+    expect(markup).toContain('15m');
+    expect(markup).not.toContain('Clear');
   });
 
   it('TaskDelete renders safe initial trigger and guards immediate deletion', () => {

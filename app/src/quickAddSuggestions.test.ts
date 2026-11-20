@@ -78,6 +78,12 @@ describe('quickAddSuggestions', () => {
       expect(token?.query).toBe('tom');
     });
 
+    it('detects duration trigger with ~', () => {
+      const token = getCaretToken('Deep work ~30', 13);
+      expect(token?.kind).toBe('duration');
+      expect(token?.query).toBe('30');
+    });
+
     it('ignores trigger symbols inside email addresses or C++', () => {
       expect(getCaretToken('email@example.com', 8)).toBeNull();
       expect(getCaretToken('Learn C++', 9)).toBeNull();
@@ -162,6 +168,12 @@ describe('quickAddSuggestions', () => {
       const text = 'Fix critical bug p1 today';
       const stripped = stripTokenFromText(text, 'priority');
       expect(stripped).toBe('Fix critical bug today');
+    });
+
+    it('removes duration token', () => {
+      const text = 'Deep work session ~45m tomorrow';
+      const stripped = stripTokenFromText(text, 'duration');
+      expect(stripped).toBe('Deep work session tomorrow');
     });
   });
 

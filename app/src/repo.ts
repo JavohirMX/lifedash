@@ -21,6 +21,7 @@ export async function addTask(input: {
   projectId: string;
   dueDate?: string | null;
   dueTime?: string | null;
+  durationMinutes?: number | null;
   recurrence?: string | null;
   priority?: number;
   parentId?: string | null;
@@ -45,6 +46,7 @@ export async function addTask(input: {
     priority: input.priority ?? 0,
     dueDate: input.dueDate ?? null,
     dueTime: input.dueTime ?? null,
+    durationMinutes: input.durationMinutes ?? null,
     recurrence: input.recurrence ?? null,
     blockedBy: [],
     tags: input.tags ?? [],

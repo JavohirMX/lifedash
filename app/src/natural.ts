@@ -5,6 +5,7 @@
 import { addDays, todayStr } from './dates';
 import { makeRecurrence, type RecurrenceKind } from './logic';
 import { validDate } from './planning';
+import { parseDuration } from './duration';
 
 export interface NaturalParse {
   title: string;
@@ -12,6 +13,7 @@ export interface NaturalParse {
   dueTime: string | null;
   recurrence: string | null;
   priority: number;
+  durationMinutes?: number | null;
 }
 
 const WEEKDAYS: Record<string, number> = {
@@ -55,12 +57,80 @@ const MONTHS: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
 };
 
+function takeDuration(words: string[], i: number): { duration: number; consumed: number } | null {
+  const w = words[i];
+  const lw = w.toLowerCase();
+  const next = words[i + 1]?.toLowerCase();
+  const third = words[i + 2]?.toLowerCase();
+  const fourth = words[i + 3]?.toLowerCase();
+  const fifth = words[i + 4]?.toLowerCase();
+
+  // for <duration> / takes <duration>
+  if ((lw === 'for' || lw === 'takes') && next) {
+    if (third && fourth && fifth) {
+      const d5 = parseDuration(`${next} ${third} ${fourth} ${fifth}`);
+      if (d5 !== null) return { duration: d5, consumed: 5 };
+    }
+    if (third && fourth) {
+      const d4 = parseDuration(`${next} ${third} ${fourth}`);
+      if (d4 !== null) return { duration: d4, consumed: 4 };
+    }
+    if (third) {
+      const d3 = parseDuration(`${next} ${third}`);
+      if (d3 !== null) return { duration: d3, consumed: 3 };
+    }
+    const d2 = parseDuration(next);
+    if (d2 !== null && (next.startsWith('~') || /[a-z]/i.test(next))) {
+      return { duration: d2, consumed: 2 };
+    }
+  }
+
+  // ~<duration> e.g. ~30m, ~1h, ~1.5h, ~45min
+  if (w.startsWith('~')) {
+    if (w.length > 1) {
+      const d = parseDuration(w);
+      if (d !== null) return { duration: d, consumed: 1 };
+    } else if (next) {
+      const d = parseDuration(next);
+      if (d !== null) return { duration: d, consumed: 2 };
+    }
+  }
+
+  // Combined e.g. "1 hour 30 mins" or "1 hr 30 min" or "1h 30m"
+  if (/^\d+$/.test(w) && next && /^(h|hr|hrs|hour|hours)$/i.test(next) && third && /^\d+$/.test(third) && fourth && /^(m|min|mins|minute|minutes)$/i.test(fourth)) {
+    const d = parseDuration(`${w} ${next} ${third} ${fourth}`);
+    if (d !== null) return { duration: d, consumed: 4 };
+  }
+  if (/^\d+(?:h|hr|hrs)$/i.test(w) && next && /^\d+(?:m|min|mins)?$/i.test(next)) {
+    const d = parseDuration(`${w} ${next}`);
+    if (d !== null) return { duration: d, consumed: 2 };
+  }
+
+  // Two words: e.g. "45 mins", "2 hours", "1 hour", "30 minutes", "1.5 hours"
+  if (/^\d+(?:[.,]\d+)?$/.test(w) && next && /^(?:h|hr|hrs|hour|hours|min|mins|minute|minutes)$/i.test(next)) {
+    const d = parseDuration(`${w} ${next}`);
+    if (d !== null) return { duration: d, consumed: 2 };
+  }
+
+  // Single word with duration unit:
+  // e.g. "30m", "45min", "15mins", "1h", "2h", "1.5h", "1hr", "2hrs", "1h30m"
+  if (/^(\d+(?:[.,]\d+)?)(?:h|hr|hrs|hour|hours|min|mins|minute|minutes)$/i.test(w) ||
+      /^\d+(?:h|hr)\d+(?:m|min)?$/i.test(w) ||
+      /^\d+m$/i.test(w)) {
+    const d = parseDuration(w);
+    if (d !== null) return { duration: d, consumed: 1 };
+  }
+
+  return null;
+}
+
 export function parseNatural(raw: string, now: Date = new Date()): NaturalParse {
   const today = todayStr(now);
   let dueDate: string | null = null;
   let dueTime: string | null = null;
   let recurrence: string | null = null;
   let priority = 0;
+  let durationMinutes: number | null = null;
 
   const words = raw.trim().split(/\s+/).filter(Boolean);
   const kept: string[] = [];
@@ -442,9 +512,24 @@ export function parseNatural(raw: string, now: Date = new Date()): NaturalParse 
       continue;
     }
 
+    // Duration estimates (e.g. ~30m, 45m, 1h, for 2 hours, takes 15 mins)
+    const dur = takeDuration(words, i);
+    if (dur) {
+      durationMinutes = dur.duration;
+      i += dur.consumed;
+      continue;
+    }
+
     kept.push(w);
     i++;
   }
 
-  return { title: kept.join(' '), dueDate, dueTime, recurrence, priority };
+  return {
+    title: kept.join(' '),
+    dueDate,
+    dueTime,
+    recurrence,
+    priority,
+    ...(durationMinutes !== null ? { durationMinutes } : {}),
+  };
 }
