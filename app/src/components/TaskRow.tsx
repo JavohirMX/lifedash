@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Calendar, Check, Clock, Flag, Repeat } from 'lucide-react';
+import { Calendar, Check, ChevronRight, Clock, Flag, Repeat } from 'lucide-react';
 import type { Task } from '../types';
 import { togglePin, updateTask } from '../repo';
 import { requestComplete } from '../completionPrompt';
@@ -15,6 +15,10 @@ export default function TaskRow(props: {
   projectLabel?: string;
   onOpen: (id: string) => void;
   onTag?: (tag: string) => void;
+  isSubtask?: boolean;
+  depth?: number;
+  isExpanded?: boolean;
+  onToggleExpand?: (taskId: string) => void;
 }) {
   const { task, allTasks } = props;
   const done = task.status === 'done';
@@ -58,13 +62,14 @@ export default function TaskRow(props: {
 
   return (
     <div
-      className={`task-row task-row-pin-state ${done ? 'done' : ''} ${task.pinned ? 'pinned' : ''} ${blocked ? 'blocked' : ''}`}
+      className={`task-row task-row-pin-state ${done ? 'done' : ''} ${task.pinned ? 'pinned' : ''} ${blocked ? 'blocked' : ''} ${props.isSubtask ? 'is-subtask' : ''}`}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
       style={{
         transform: offsetX !== 0 ? `translateX(${offsetX}px)` : undefined,
         transition: offsetX === 0 ? 'transform 0.15s ease' : 'none',
+        paddingLeft: (props.depth ?? 0) > 0 ? `${14 + (props.depth ?? 0) * 24}px` : undefined,
       }}
     >
       <button
@@ -118,9 +123,26 @@ export default function TaskRow(props: {
             ),
           )}
           {progress.total > 0 && (
-            <span className="subs">
-              {progress.done}/{progress.total}
-            </span>
+            props.onToggleExpand ? (
+              <button
+                type="button"
+                className={`subs subs-btn ${props.isExpanded ? 'expanded' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  props.onToggleExpand!(task.id);
+                }}
+                aria-expanded={props.isExpanded}
+                aria-label={props.isExpanded ? `Collapse ${progress.total} subtasks` : `Expand ${progress.total} subtasks`}
+                title={props.isExpanded ? 'Collapse subtasks' : 'Expand subtasks'}
+              >
+                <ChevronRight size={12} className={`subs-chevron ${props.isExpanded ? 'expanded' : ''}`} aria-hidden="true" />
+                <span>{progress.done}/{progress.total}</span>
+              </button>
+            ) : (
+              <span className="subs">
+                {progress.done}/{progress.total}
+              </span>
+            )
           )}
         </span>
       </button>

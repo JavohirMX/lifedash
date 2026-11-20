@@ -5,6 +5,7 @@ import TaskPriority from './TaskPriority';
 import TaskDateField from './TaskDateField';
 import TaskDurationField from './TaskDurationField';
 import TaskDelete from './TaskDelete';
+import TaskLinkField from './TaskLinkField';
 import type { Task } from '../types';
 
 describe('Task Detail Component Improvements', () => {
@@ -87,5 +88,17 @@ describe('Task Detail Component Improvements', () => {
     const markup = renderToStaticMarkup(<TaskDelete task={sampleTask} onClose={vi.fn()} />);
     expect(markup).toContain('Delete task');
     expect(markup).not.toContain('Confirm delete');
+  });
+
+  it('TaskLinkField supports parentId field to link or re-parent subtasks', () => {
+    const markup = renderToStaticMarkup(
+      <TaskLinkField id="sub-1" field="parentId" value="parent-1" label="Parent task">
+        <option value="">No parent task (top-level)</option>
+        <option value="parent-1">Parent Task 1</option>
+      </TaskLinkField>
+    );
+    expect(markup).toContain('Parent task');
+    expect(markup).toContain('Parent Task 1');
+    expect(markup).toContain('value="parent-1"');
   });
 });

@@ -58,4 +58,41 @@ describe('TaskRow Component', () => {
 
     expect(markup).not.toContain('duration-chip');
   });
+
+  it('renders interactive expand button when subtasks exist and onToggleExpand is provided', () => {
+    const parent: Task = { ...baseTask, id: 'parent-1' };
+    const subtask: Task = { ...baseTask, id: 'sub-1', parentId: 'parent-1', status: 'done' };
+    const onToggle = vi.fn();
+
+    const markup = renderToStaticMarkup(
+      <TaskRow
+        task={parent}
+        allTasks={[parent, subtask]}
+        onOpen={vi.fn()}
+        isExpanded={false}
+        onToggleExpand={onToggle}
+      />
+    );
+
+    expect(markup).toContain('subs-btn');
+    expect(markup).toContain('aria-label="Expand 1 subtasks"');
+    expect(markup).toContain('1/1');
+  });
+
+  it('renders expanded state and indentation when depth > 0', () => {
+    const subtask: Task = { ...baseTask, id: 'sub-1', parentId: 'parent-1' };
+
+    const markup = renderToStaticMarkup(
+      <TaskRow
+        task={subtask}
+        allTasks={[subtask]}
+        onOpen={vi.fn()}
+        isSubtask
+        depth={2}
+      />
+    );
+
+    expect(markup).toContain('is-subtask');
+    expect(markup).toContain('padding-left:62px'); // 14 + 2 * 24 = 62px
+  });
 });

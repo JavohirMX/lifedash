@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { updateTask } from '../repo';
 
-type Props = { id: string; field: 'projectId' | 'goalId'; value: string; label: string; children: ReactNode };
+type Props = { id: string; field: 'projectId' | 'goalId' | 'parentId'; value: string; label: string; children: ReactNode };
 export default function TaskLinkField(props: Props) {
   return <LinkField key={`${props.id}:${props.field}`} {...props} />;
 }
@@ -23,7 +23,8 @@ function LinkField({ id, field, value: saved, label, children }: Props) {
     if (writing.current) return;
     writing.current = true; deferred.current = false; setValue(next); setBusy(true); setError('');
     try {
-      await updateTask(id, field === 'goalId' ? { goalId: next || null } : { projectId: next });
+      const patch = field === 'goalId' ? { goalId: next || null } : field === 'parentId' ? { parentId: next || null } : { projectId: next };
+      await updateTask(id, patch);
       failed.current = false;
     } catch {
       failed.current = true;

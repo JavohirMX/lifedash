@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { addTask } from '../repo';
 import { INBOX_ID } from '../db';
+import { parseNatural } from '../natural';
 import type { Task } from '../types';
 
 export default function SubtaskAdd({ task }: { task: Task }) {
@@ -16,7 +17,17 @@ function ParentSubtaskAdd({ task }: { task: Task }) {
     if (writing.current || !title.trim()) return;
     writing.current = true; setBusy(true); setError(''); setStatus('');
     try {
-      await addTask({ title, projectId: task.projectId || INBOX_ID, parentId: task.id, dueDate: task.dueDate });
+      const p = parseNatural(title.trim());
+      await addTask({
+        title: p.title || title.trim(),
+        projectId: task.projectId || INBOX_ID,
+        parentId: task.id,
+        dueDate: p.dueDate ?? task.dueDate,
+        dueTime: p.dueTime ?? null,
+        durationMinutes: p.durationMinutes ?? null,
+        recurrence: p.recurrence ?? null,
+        priority: p.priority || 0,
+      });
       setTitle(''); setStatus('Added subtask on this device.');
     } catch { setError("Couldn't add this subtask. Your text is still here. Try Add subtask again."); }
     finally { writing.current = false; setBusy(false); }

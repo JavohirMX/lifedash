@@ -16,6 +16,8 @@ import {
   Target,
   Repeat,
   ChevronLeft,
+  ChevronRight,
+  CornerDownRight,
   Sparkles,
   Maximize2,
   Minimize2,
@@ -59,6 +61,7 @@ export default function TaskDetail(props: {
   onClose: () => void;
   onOpenNote: (noteId: string) => void;
   onOpenFocusWorkspace?: (taskId: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }) {
   const aiSettings = useAiSettings();
   const panel = useRef<HTMLElement>(null);
@@ -104,6 +107,10 @@ export default function TaskDetail(props: {
   const subtasks = useLiveQuery(
     () => db.tasks.where('parentId').equals(props.taskId).filter((t) => t.status !== 'archived').toArray(),
     [props.taskId],
+  );
+  const parentTask = useLiveQuery(
+    () => (task?.parentId ? db.tasks.get(task.parentId) : undefined),
+    [task?.parentId],
   );
   const allTasks = useLiveQuery(() => db.tasks.toArray(), []);
   const focusSessions = useLiveQuery(() => db.focusSessions.toArray(), []);
@@ -440,6 +447,20 @@ export default function TaskDetail(props: {
 
       {/* Title & Completion Checkbox */}
       <div className={`detail-title-wrapper ${isDone ? 'task-done' : ''}`}>
+        {task.parentId && parentTask && (
+          <div className="detail-parent-crumb">
+            <CornerDownRight size={12} className="crumb-icon" aria-hidden="true" />
+            <span className="crumb-label">Subtask of</span>
+            <button
+              type="button"
+              className="crumb-link"
+              onClick={() => props.onOpenTask?.(parentTask.id)}
+              title={`Open parent task: ${parentTask.title}`}
+            >
+              {parentTask.title || 'Untitled task'}
+            </button>
+          </div>
+        )}
         <div className="detail-title-row">
           <CompletionButton
             task={task}
@@ -503,6 +524,28 @@ export default function TaskDetail(props: {
                   </span>
                   <span className="view-prop-val">{projectName}</span>
                 </div>
+
+                {task.parentId && (
+                  <div className="view-prop-row">
+                    <span className="view-prop-label">
+                      <CornerDownRight size={13} aria-hidden="true" /> Parent task
+                    </span>
+                    <span className="view-prop-val">
+                      {parentTask ? (
+                        <button
+                          type="button"
+                          className="parent-task-link"
+                          onClick={() => props.onOpenTask?.(parentTask.id)}
+                          title="Open parent task"
+                        >
+                          {parentTask.title || 'Untitled task'}
+                        </button>
+                      ) : (
+                        <span className="text-muted">None</span>
+                      )}
+                    </span>
+                  </div>
+                )}
 
                 <div className="view-prop-row">
                   <span className="view-prop-label">
@@ -571,6 +614,17 @@ export default function TaskDetail(props: {
                       {' '.repeat(depth)}{depth > 0 ? '– ' : ''}{p.name}
                     </option>
                   ))}
+                </TaskLinkField>
+
+                <TaskLinkField id={task.id} field="parentId" value={task.parentId ?? ''} label="Parent task">
+                  <option value="">No parent task (top-level)</option>
+                  {(allTasks ?? [])
+                    .filter((t) => t.id !== task.id && t.parentId !== task.id && t.status !== 'archived')
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title || 'Untitled task'}
+                      </option>
+                    ))}
                 </TaskLinkField>
 
                 <TaskPriority id={task.id} priority={task.priority} />
@@ -763,26 +817,73 @@ export default function TaskDetail(props: {
             )}
 
             <div className="subs-list">
-              {(subtasks ?? []).map((s) => (
-                <div key={s.id} className={`sub-row ${s.status === 'done' ? 'done' : ''}`}>
-                  <CompletionButton
-                    task={s}
-                    showFailure
-                    className={`checkbox ${s.status === 'done' ? 'checked' : ''}`}
-                    label={`${s.status === 'done' ? 'Mark incomplete' : 'Complete'} ${s.title}`}
-                  >
-                    {s.status === 'done' ? <Check size={12} strokeWidth={2.5} aria-hidden="true" /> : null}
-                  </CompletionButton>
-                  <span>{s.title}</span>
-                </div>
-              ))}
+              {(subtasks ?? []).map((s) => {
+                const subSubsCount = (allTasks ?? []).filter(
+                  (t) => t.parentId === s.id && t.status !== 'archived',
+                ).length;
+                return (
+                  <div key={s.id} className={`sub-row ${s.status === 'done' ? 'done' : ''}`}>
+                    <CompletionButton
+                      task={s}
+                      showFailure
+                      className={`checkbox ${s.status === 'done' ? 'checked' : ''}`}
+                      label={`${s.status === 'done' ? 'Mark incomplete' : 'Complete'} ${s.title}`}
+                    >
+                      {s.status === 'done' ? <Check size={12} strokeWidth={2.5} aria-hidden="true" /> : null}
+                    </CompletionButton>
+                    <button
+                      type="button"
+                      className="sub-title-btn"
+                      onClick={() => props.onOpenTask?.(s.id)}
+                      title="Open subtask details"
+                    >
+                      {s.title || 'Untitled'}
+                    </button>
+                    <div className="sub-row-meta">
+                      {s.dueDate && (
+                        <span className="sub-chip due-chip">
+                          <Calendar size={10} aria-hidden="true" />
+                          <span>{friendlyDate(s.dueDate, today)}</span>
+                        </span>
+                      )}
+                      {s.durationMinutes ? (
+                        <span className="sub-chip dur-chip">
+                          <Clock size={10} aria-hidden="true" />
+                          <span>{fmtD(s.durationMinutes)}</span>
+                        </span>
+                      ) : null}
+                      {s.priority > 0 && (
+                        <span className={`sub-chip prio-chip prio-${s.priority}`}>
+                          P{s.priority}
+                        </span>
+                      )}
+                      {subSubsCount > 0 && (
+                        <span className="sub-chip nested-chip">
+                          {subSubsCount} sub{subSubsCount === 1 ? '' : 's'}
+                        </span>
+                      )}
+                    </div>
+                    {props.onOpenTask && (
+                      <button
+                        type="button"
+                        className="sub-open-arrow"
+                        onClick={() => props.onOpenTask!(s.id)}
+                        aria-label={`Open subtask ${s.title}`}
+                        title="Open subtask"
+                      >
+                        <ChevronRight size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
               {totalSubs === 0 && !isEditing && (
-                <p className="detail-view-note-empty" onClick={() => setIsEditing(true)}>
-                  No subtasks. Click to add subtasks…
+                <p className="detail-view-note-empty">
+                  No subtasks yet.
                 </p>
               )}
             </div>
-            {isEditing && <SubtaskAdd task={task} />}
+            <SubtaskAdd task={task} />
           </div>
 
           {/* Notes Section */}

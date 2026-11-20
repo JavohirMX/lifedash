@@ -781,6 +781,7 @@ export default function App() {
           onClose={() => setOpenId(null)}
           onOpenNote={(nid) => { setOpenId(null); setSelection({ kind: 'notes', openId: nid }); }}
           onOpenFocusWorkspace={openFocusWorkspace}
+          onOpenTask={(id) => setOpenId(id)}
         />
       )}
       {importPreset !== false && <ImportDialog projects={projects} initialSource={importPreset} onRestoreSettled={() => { setRules(loadRules()); setUserRules(loadUserRules()); }} onClose={() => setImportPreset(false)} />}
