@@ -46,7 +46,7 @@ import { db, INBOX_ID } from '../db';
 import { togglePin, updateTask, addTask } from '../repo';
 import { todayStr, friendlyDate } from '../dates';
 import { projectTree } from '../projects';
-import { describeRecurrence, blockersOf, normalizeTask } from '../logic';
+import { describeRecurrence, blockersOf, normalizeTask, wouldCreateTaskCycle } from '../logic';
 import { fmtD } from '../duration';
 import { useAiSettings, loadAiSettings } from '../ai/aiSettings';
 import { requestAdvice, reviewRequest } from '../ai/provider';
@@ -619,7 +619,7 @@ export default function TaskDetail(props: {
                 <TaskLinkField id={task.id} field="parentId" value={task.parentId ?? ''} label="Parent task">
                   <option value="">No parent task (top-level)</option>
                   {(allTasks ?? [])
-                    .filter((t) => t.id !== task.id && t.parentId !== task.id && t.status !== 'archived')
+                    .filter((t) => t.id !== task.id && !wouldCreateTaskCycle(allTasks ?? [], task.id, t.id) && t.status !== 'archived')
                     .map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.title || 'Untitled task'}

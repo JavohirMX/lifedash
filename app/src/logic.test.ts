@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { upcomingTasks, suggestedTask, sortBacklogTasks, parseQuickAdd, matchProject, groupCompletedByDay, renamedTags, completeTask, skipOccurrence, searchJournal, blockerCandidates, extractChecklistItems, filterNewChecklistItems, describeRecurrence, recurrenceChoice, isRecurrenceValid, nextOccurrenceDate, makeRecurrence, upNextGroups } from './logic';
+import { upcomingTasks, suggestedTask, sortBacklogTasks, parseQuickAdd, matchProject, groupCompletedByDay, renamedTags, completeTask, skipOccurrence, searchJournal, blockerCandidates, extractChecklistItems, filterNewChecklistItems, describeRecurrence, recurrenceChoice, isRecurrenceValid, nextOccurrenceDate, makeRecurrence, upNextGroups, wouldCreateTaskCycle } from './logic';
 import type { Task, Project } from './types';
 
 describe('parseQuickAdd', () => {
@@ -594,5 +594,33 @@ describe('suggestedTask backlog fallback', () => {
   it('falls back to tomorrow if backlog is empty and tomorrowFallback is also enabled', () => {
     const tmr = task('tmr', '2026-10-28');
     expect(suggestedTask([tmr], '2026-10-27', { backlogFallback: true, tomorrowFallback: true })?.task.id).toBe('tmr');
+  });
+});
+
+describe('wouldCreateTaskCycle', () => {
+  const t = (id: string, parentId: string | null) => ({ id, parentId } as unknown as Parameters<typeof wouldCreateTaskCycle>[0][number]);
+  const tree = [t('a', null), t('b', 'a'), t('c', 'b'), t('other', null)];
+
+  it('rejects making a task its own parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'a')).toBe(true);
+  });
+
+  it('rejects a direct child as the parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'b')).toBe(true);
+  });
+
+  it('rejects a deeper descendant as the parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'c')).toBe(true);
+  });
+
+  it('allows an unrelated task or no parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'other')).toBe(false);
+    expect(wouldCreateTaskCycle(tree, 'a', null)).toBe(false);
+    expect(wouldCreateTaskCycle(tree, 'c', 'a')).toBe(false);
+  });
+
+  it('reports a chain that is already broken rather than looping', () => {
+    const broken = [t('x', 'y'), t('y', 'x')];
+    expect(wouldCreateTaskCycle(broken, 'z', 'x')).toBe(true);
   });
 });

@@ -323,6 +323,24 @@ export function subtasksOf(tasks: Task[], parentId: string): Task[] {
   return sortTasks(tasks.filter((t) => t.parentId === parentId && t.status !== 'archived'));
 }
 
+/** True when making `taskId` a child of `newParentId` would close a loop:
+ *  the proposed parent is the task itself or one of its descendants, or the
+ *  chain above it is already broken. Bad data (for example a sync merge that
+ *  closed a loop) must not turn a task tree into an endless walk. */
+export function wouldCreateTaskCycle(tasks: Task[], taskId: string, newParentId: string | null): boolean {
+  if (!newParentId) return false;
+  const parentOf = new Map(tasks.map((t) => [t.id, t.parentId ?? null]));
+  const seen = new Set<string>();
+  let cursor: string | null = newParentId;
+  while (cursor) {
+    if (cursor === taskId) return true;
+    if (seen.has(cursor)) return true;
+    seen.add(cursor);
+    cursor = parentOf.get(cursor) ?? null;
+  }
+  return false;
+}
+
 export function subtaskProgress(tasks: Task[], parentId: string): { done: number; total: number } {
   const subs = tasks.filter((t) => t.parentId === parentId && t.status !== 'archived');
   return { done: subs.filter((t) => t.status === 'done').length, total: subs.length };
