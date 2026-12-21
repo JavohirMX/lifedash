@@ -250,11 +250,55 @@ def _norm_tags(tags: list[str]) -> list[str]:
 
 
 def _parse_rule(rule: str):
-    """dateutil rruleset for an RRULE string with DTSTART; None when malformed."""
+    """dateutil rruleset for an RRULE string with DTSTART; None when malformed.
+
+    Client parity: rrule.js parses every datetime as UTC, so a naive DTSTART
+    mixed with a UTC UNTIL (or the reverse) still evaluates. dateutil refuses
+    the mix, which would silently stop agent-side completion from spawning
+    (and 422 create/patch) for rules the client accepts - imported ICS feeds
+    produce exactly this shape. Normalize by marking the naive side UTC too.
+    """
+    dtstart_naive = re.search(r"^DTSTART:(\d{8}T\d{6})(?!Z)\s*$", rule, re.M)
+    until_z = re.search(r"UNTIL=\d{8}T\d{6}Z", rule)
+    until_naive = re.search(r"UNTIL=(\d{8}T\d{6})(?!Z)", rule)
+    if dtstart_naive and until_z:
+        rule = re.sub(r"^(DTSTART:\d{8}T\d{6})(?!Z)(\s*)$", r"\1Z\2", rule, count=1, flags=re.M)
+    elif until_naive and re.search(r"^DTSTART:\d{8}T\d{6}Z\s*$", rule, re.M):
+        rule = re.sub(r"UNTIL=(\d{8}T\d{6})(?!Z)", r"UNTIL=\1Z", rule, count=1)
     try:
         return rrule.rrulestr(rule, forceset=False)
     except (ValueError, TypeError):
         return None
+
+
+def _next_monthly_clamped_bounded(day: int, base: str, rr) -> str | None:
+    """Client parity: clamped sequence from DTSTART, consuming COUNT, bounded by UNTIL."""
+    dtstart = rr._dtstart
+    if dtstart is None:
+        return _next_monthly_clamped(day, base)
+    count, until = rr._count, rr._until
+    year, month = dtstart.year, dtstart.month
+    dtstart_date = dtstart.date().isoformat()
+    hh, mm, ss = dtstart.hour, dtstart.minute, dtstart.second
+    seen = 0
+    for _ in range(2400):
+        dim = 31 if month == 12 else (date(year, month + 1, 1) - timedelta(days=1)).day
+        dom = min(day, dim)
+        cand = f"{year:04d}-{month:02d}-{dom:02d}"
+        if cand >= dtstart_date:
+            seen += 1
+            if cand > base:
+                if count is not None and seen > count:
+                    return None
+                if until is not None:
+                    cand_dt = datetime(year, month, dom, hh, mm, ss, tzinfo=dtstart.tzinfo)
+                    if cand_dt > until:
+                        return None
+                return cand
+        month += 1
+        if month == 13:
+            month, year = 1, year + 1
+    return None
 
 
 def _next_monthly_clamped(day: int, base: str) -> str:
@@ -278,7 +322,14 @@ def _next_occurrence(rule: str, due_date: str, today: str) -> str | None:
     if rr is None:
         return None
     base = max(due_date, today)
-    mdays = rr._bymonthday if isinstance(rr._bymonthday, (list, tuple)) else ([rr._bymonthday] if rr._bymonthday else [])
+    # Clamp-path eligibility uses only the BYMONTHDAY written in the rule
+    # string, matching the client's rr.origOptions check. dateutil derives
+    # BYMONTHDAY from DTSTART when the string omits it; taking the clamp path
+    # on that derived value would skip COUNT/UNTIL enforcement (rr.after is
+    # bypassed) and spawn occurrences past the series end, which the client
+    # never does.
+    m = re.search(r"(?:^|[;\n])BYMONTHDAY=(-?[\d,]+)", rule)
+    mdays = [int(x) for x in m.group(1).split(",")] if m else []
     if (
         rr._freq == rrule.MONTHLY
         and (rr._interval or 1) == 1
@@ -286,6 +337,12 @@ def _next_occurrence(rule: str, due_date: str, today: str) -> str | None:
         and not rr._byweekday
         and not rr._bysetpos
     ):
+        # Imported rules can carry COUNT/UNTIL: clamped monthly dates are the
+        # occurrences the user experiences, so they consume COUNT and must not
+        # pass UNTIL. Rules without DTSTART keep the legacy unbounded clamp,
+        # matching the client (both anchor such rules to 'now').
+        if "DTSTART" in rule:
+            return _next_monthly_clamped_bounded(int(mdays[0]), base, rr)
         return _next_monthly_clamped(int(mdays[0]), base)
     y, m, d = int(base[:4]), int(base[5:7]), int(base[8:10])
     # Rules without a UTC (trailing-Z) DTSTART are naive; mixing a naive rule
