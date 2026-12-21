@@ -80,8 +80,14 @@ export default function TaskRow(props: {
       >
         {done ? <Check size={13} strokeWidth={2.5} aria-hidden="true" /> : null}
       </button>
-      <button className="task-main" onClick={() => props.onOpen(task.id)}>
-        <span className="task-title">{task.title}</span>
+      <div className="task-main" onClick={() => props.onOpen(task.id)}>
+        <button
+          type="button"
+          className="task-title-btn"
+          onClick={(e) => { e.stopPropagation(); props.onOpen(task.id); }}
+        >
+          <span className="task-title">{task.title}</span>
+        </button>
         <span className="task-meta">
           {task.priority > 0 && (
             <Flag size={12} strokeWidth={2} aria-label={`Priority ${task.priority}`} className={`prio prio-${task.priority}`} />
@@ -145,7 +151,7 @@ export default function TaskRow(props: {
             )
           )}
         </span>
-      </button>
+      </div>
       <button
         className={`pin ${task.pinned ? 'on' : ''}`}
         title={task.pinned ? 'Unpin' : 'Pin'}
