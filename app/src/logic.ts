@@ -226,6 +226,16 @@ export function todayTasks(tasks: Task[], today: string): Task[] {
   return sortTasks(tasks.filter((t) => active(t) && topLevel(t) && t.dueDate !== null && t.dueDate <= today));
 }
 
+/** Tasks due exactly on `day`. The AI dialogs' "Select due today". */
+export function tasksDueOn(tasks: Task[], day: string): Task[] {
+  return tasks.filter((t) => t.dueDate === day);
+}
+
+/** Tasks with a due date before `day`. The AI dialogs' "Select overdue". */
+export function tasksOverdueBefore(tasks: Task[], day: string): Task[] {
+  return tasks.filter((t) => t.dueDate !== null && t.dueDate < day);
+}
+
 export function upcomingTasks(tasks: Task[], today: string, days = 14): Map<string, Task[]> {
   const limit = (() => {
     const d = parseLocalDate(today);

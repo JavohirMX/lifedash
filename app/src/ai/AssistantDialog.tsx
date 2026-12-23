@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Sparkles, Check, Calendar, ListPlus, CheckSquare } from 'lucide-react';
 import type { Task } from '../types';
 import { db, INBOX_ID } from '../db';
+import { todayStr } from '../dates';
+import { tasksDueOn, tasksOverdueBefore } from '../logic';
 import { addTask, updateTask } from '../repo';
 import { requestAdvice, reviewRequest, type ReviewedRequest } from './provider';
 import { localPlan } from './localPlanner';
@@ -96,13 +98,13 @@ export default function AssistantDialog({ tasks, onClose }: { tasks: Task[]; onC
   }
 
   function selectDueTodayTasks() {
-    const today = new Date().toISOString().slice(0, 10);
-    setSelected(activeTasks.filter((t) => t.dueDate === today).map((t) => t.id));
+    const today = todayStr();
+    setSelected(tasksDueOn(activeTasks, today).map((t) => t.id));
   }
 
   function selectOverdueTasks() {
-    const today = new Date().toISOString().slice(0, 10);
-    setSelected(activeTasks.filter((t) => t.dueDate && t.dueDate < today).map((t) => t.id));
+    const today = todayStr();
+    setSelected(tasksOverdueBefore(activeTasks, today).map((t) => t.id));
   }
 
   function review() {

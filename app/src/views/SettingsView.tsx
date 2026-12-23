@@ -34,6 +34,7 @@ import { exportJson, countAttachments } from '../repo';
 import { tasksToMarkdown } from '../exportMd';
 import { tasksToIcs } from '../ics';
 import { todayStr } from '../dates';
+import { exportJsonFileName } from '../exportNames';
 import { useAiSettings, AI_PRESETS } from '../ai/aiSettings';
 import { loadSyncSettings } from '../sync';
 import { getDeviceId, getDeviceLabel } from '../deviceSettings';
@@ -164,7 +165,7 @@ export default function SettingsView(props: {
     try {
       if (format === 'JSON') {
         const [json, files] = await Promise.all([exportJson(), countAttachments()]);
-        downloadFile(json, 'application/json', `lifedash-export-${new Date().toISOString().slice(0, 10)}.json`);
+        downloadFile(json, 'application/json', exportJsonFileName());
         if (files > 0) {
           setExportNotice({
             type: 'warning',

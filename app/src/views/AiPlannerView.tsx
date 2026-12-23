@@ -35,6 +35,8 @@ import { MarkdownView } from '../ai/MarkdownView';
 import { PageHeader } from '../components/Page';
 import type { Selection } from '../components/Sidebar';
 import './ai-planner-view.css';
+import { todayStr } from '../dates';
+import { tasksDueOn, tasksOverdueBefore } from '../logic';
 
 const PROMPT_PRESETS = [
   {
@@ -145,13 +147,13 @@ export default function AiPlannerView(props: AiPlannerViewProps) {
   }
 
   function selectDueTodayTasks() {
-    const today = new Date().toISOString().slice(0, 10);
-    setSelected(activeTasks.filter((t) => t.dueDate === today).map((t) => t.id));
+    const today = todayStr();
+    setSelected(tasksDueOn(activeTasks, today).map((t) => t.id));
   }
 
   function selectOverdueTasks() {
-    const today = new Date().toISOString().slice(0, 10);
-    setSelected(activeTasks.filter((t) => t.dueDate && t.dueDate < today).map((t) => t.id));
+    const today = todayStr();
+    setSelected(tasksOverdueBefore(activeTasks, today).map((t) => t.id));
   }
 
   function review() {
