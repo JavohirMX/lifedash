@@ -199,8 +199,10 @@ export default function TaskList(props: {
         },
       };
 
-  function renderSubtree(parent: Task, depth: number) {
-    const subs = subtasksOf(allTasks, parent.id);
+  function renderSubtree(parent: Task, depth: number, seen: Set<string> = new Set()) {
+    // A parent loop (bad data merged from another device) would otherwise
+    // recurse forever and blank the whole list.
+    const subs = subtasksOf(allTasks, parent.id).filter((s) => !seen.has(s.id));
     return (
       <div className="task-subtasks-tree" key={`subs-${parent.id}`}>
         {subs.map((s) => {
@@ -220,7 +222,7 @@ export default function TaskList(props: {
                 isExpanded={isExp}
                 onToggleExpand={toggleExpand}
               />
-              {isExp && renderSubtree(liveSub, depth + 1)}
+              {isExp && renderSubtree(liveSub, depth + 1, new Set([...seen, liveSub.id]))}
             </div>
           );
         })}

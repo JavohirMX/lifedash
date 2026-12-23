@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { upcomingTasks, suggestedTask, sortBacklogTasks, parseQuickAdd, matchProject, groupCompletedByDay, renamedTags, completeTask, skipOccurrence, searchJournal, blockerCandidates, extractChecklistItems, filterNewChecklistItems, describeRecurrence, recurrenceChoice, isRecurrenceValid, nextOccurrenceDate, makeRecurrence, upNextGroups } from './logic';
+import { upcomingTasks, suggestedTask, sortBacklogTasks, parseQuickAdd, matchProject, groupCompletedByDay, renamedTags, completeTask, skipOccurrence, searchJournal, blockerCandidates, extractChecklistItems, filterNewChecklistItems, describeRecurrence, recurrenceChoice, isRecurrenceValid, nextOccurrenceDate, makeRecurrence, upNextGroups, wouldCreateTaskCycle } from './logic';
 import type { Task, Project } from './types';
 
 describe('parseQuickAdd', () => {
@@ -470,6 +470,41 @@ describe('suggestedTask tomorrow fallback (Home, approved 2026-11-03)', () => {
   });
 });
 
+
+describe('nextOccurrenceDate monthly clamp bounds', () => {
+  it('stops a COUNT-bounded monthly series instead of spawning past its end', () => {
+    const rule = 'DTSTART:20261101T120000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15;COUNT=2';
+    expect(nextOccurrenceDate(rule, '2026-11-15', '2026-11-06')).toBe('2026-12-15');
+    expect(nextOccurrenceDate(rule, '2026-12-15', '2026-12-15')).toBeNull();
+  });
+
+  it('counts clamped short-month dates toward COUNT', () => {
+    const rule = 'DTSTART:20261031T120000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=31;COUNT=3';
+    expect(nextOccurrenceDate(rule, '2026-10-31', '2026-10-31')).toBe('2026-11-30');
+    expect(nextOccurrenceDate(rule, '2026-11-30', '2026-11-30')).toBe('2026-12-31');
+    expect(nextOccurrenceDate(rule, '2026-12-31', '2026-12-31')).toBeNull();
+  });
+
+  it('treats UNTIL as inclusive at the occurrence instant', () => {
+    const inside = 'DTSTART:20261101T120000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15;UNTIL=20261215T120000Z';
+    expect(nextOccurrenceDate(inside, '2026-11-15', '2026-11-06')).toBe('2026-12-15');
+    expect(nextOccurrenceDate(inside, '2026-12-15', '2026-12-15')).toBeNull();
+    const outside = 'DTSTART:20261101T120000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15;UNTIL=20261215T115959Z';
+    expect(nextOccurrenceDate(outside, '2026-11-15', '2026-11-06')).toBeNull();
+  });
+
+  it('does not count a month whose clamped day precedes DTSTART', () => {
+    const rule = 'DTSTART:20261120T120000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15;COUNT=1';
+    expect(nextOccurrenceDate(rule, '2026-11-20', '2026-11-01')).toBe('2026-12-15');
+    expect(nextOccurrenceDate(rule, '2026-12-15', '2026-12-15')).toBeNull();
+  });
+
+  it('keeps the unbounded clamp for editor-style rules with no COUNT/UNTIL', () => {
+    const rule = 'DTSTART:20260131T120000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=31';
+    expect(nextOccurrenceDate(rule, '2026-01-31', '2026-02-15')).toBe('2026-02-28');
+  });
+});
+
 describe('suggestedTask backlog fallback', () => {
   const task = (id: string, dueDate: string | null, extra: Partial<Task> = {}) =>
     ({ id, title: id, status: 'active', parentId: null, dueDate, priority: 0, pinned: false, order: 0, blockedBy: [], createdAt: 1000, updatedAt: 1000, ...extra } as Task);
@@ -559,5 +594,33 @@ describe('suggestedTask backlog fallback', () => {
   it('falls back to tomorrow if backlog is empty and tomorrowFallback is also enabled', () => {
     const tmr = task('tmr', '2026-10-28');
     expect(suggestedTask([tmr], '2026-10-27', { backlogFallback: true, tomorrowFallback: true })?.task.id).toBe('tmr');
+  });
+});
+
+describe('wouldCreateTaskCycle', () => {
+  const t = (id: string, parentId: string | null) => ({ id, parentId } as unknown as Parameters<typeof wouldCreateTaskCycle>[0][number]);
+  const tree = [t('a', null), t('b', 'a'), t('c', 'b'), t('other', null)];
+
+  it('rejects making a task its own parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'a')).toBe(true);
+  });
+
+  it('rejects a direct child as the parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'b')).toBe(true);
+  });
+
+  it('rejects a deeper descendant as the parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'c')).toBe(true);
+  });
+
+  it('allows an unrelated task or no parent', () => {
+    expect(wouldCreateTaskCycle(tree, 'a', 'other')).toBe(false);
+    expect(wouldCreateTaskCycle(tree, 'a', null)).toBe(false);
+    expect(wouldCreateTaskCycle(tree, 'c', 'a')).toBe(false);
+  });
+
+  it('reports a chain that is already broken rather than looping', () => {
+    const broken = [t('x', 'y'), t('y', 'x')];
+    expect(wouldCreateTaskCycle(broken, 'z', 'x')).toBe(true);
   });
 });

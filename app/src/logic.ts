@@ -83,6 +83,35 @@ export function describeRecurrence(rule: string | null): string {
 // anchored at `day` fires, clamping to the month's last day when the month is
 // shorter. Without this, a monthly task on the 29th-31st silently skips
 // February (RRule omits months without the day).
+function nextMonthlyClampedBounded(day: number, base: string, rr: RRule): string | null {
+  const dtstart = rr.origOptions.dtstart as Date | undefined;
+  if (!dtstart) return nextMonthlyClamped(day, base);
+  const count = rr.origOptions.count as number | undefined;
+  const until = rr.origOptions.until as Date | undefined;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  let year = dtstart.getUTCFullYear();
+  let month = dtstart.getUTCMonth() + 1;
+  const dtstartDate = `${year}-${pad(month)}-${pad(dtstart.getUTCDate())}`;
+  const h = dtstart.getUTCHours(), m = dtstart.getUTCMinutes(), s = dtstart.getUTCSeconds();
+  let seen = 0;
+  for (let i = 0; i < 2400; i++) {
+    const dim = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const dom = Math.min(day, dim);
+    const cand = `${year}-${pad(month)}-${pad(dom)}`;
+    if (cand >= dtstartDate) {
+      seen++;
+      if (cand > base) {
+        if (count != null && seen > count) return null;
+        if (until && Date.UTC(year, month - 1, dom, h, m, s) > until.getTime()) return null;
+        return cand;
+      }
+    }
+    month++;
+    if (month === 13) { month = 1; year++; }
+  }
+  return null;
+}
+
 function nextMonthlyClamped(day: number, base: string): string {
   let [year, month] = base.split('-').map(Number);
   for (let i = 0; i < 2400; i++) {
@@ -116,7 +145,11 @@ export function nextOccurrenceDate(rule: string, dueDate: string, today: string)
     mdays.length === 1 &&
     !o.byweekday && !o.bysetpos
   ) {
-    return nextMonthlyClamped(Number(mdays[0]), base);
+    // Imported rules can carry COUNT/UNTIL ("Custom repeat", honored as-is):
+    // clamped monthly dates are the series occurrences the user experiences,
+    // so they consume COUNT and must not pass UNTIL. Rules without DTSTART
+    // keep the legacy unbounded clamp (anchored to 'now' on every platform).
+    return nextMonthlyClampedBounded(Number(mdays[0]), base, rr);
   }
   const next = rr.after(utcNoon(base), false);
   return next ? fromUtcNoon(next) : null;
@@ -191,6 +224,16 @@ const active = (t: Task) => t.status === 'active';
 
 export function todayTasks(tasks: Task[], today: string): Task[] {
   return sortTasks(tasks.filter((t) => active(t) && topLevel(t) && t.dueDate !== null && t.dueDate <= today));
+}
+
+/** Tasks due exactly on `day`. The AI dialogs' "Select due today". */
+export function tasksDueOn(tasks: Task[], day: string): Task[] {
+  return tasks.filter((t) => t.dueDate === day);
+}
+
+/** Tasks with a due date before `day`. The AI dialogs' "Select overdue". */
+export function tasksOverdueBefore(tasks: Task[], day: string): Task[] {
+  return tasks.filter((t) => t.dueDate !== null && t.dueDate < day);
 }
 
 export function upcomingTasks(tasks: Task[], today: string, days = 14): Map<string, Task[]> {
@@ -288,6 +331,24 @@ function completedDayLabel(day: string, today: string): string {
 
 export function subtasksOf(tasks: Task[], parentId: string): Task[] {
   return sortTasks(tasks.filter((t) => t.parentId === parentId && t.status !== 'archived'));
+}
+
+/** True when making `taskId` a child of `newParentId` would close a loop:
+ *  the proposed parent is the task itself or one of its descendants, or the
+ *  chain above it is already broken. Bad data (for example a sync merge that
+ *  closed a loop) must not turn a task tree into an endless walk. */
+export function wouldCreateTaskCycle(tasks: Task[], taskId: string, newParentId: string | null): boolean {
+  if (!newParentId) return false;
+  const parentOf = new Map(tasks.map((t) => [t.id, t.parentId ?? null]));
+  const seen = new Set<string>();
+  let cursor: string | null = newParentId;
+  while (cursor) {
+    if (cursor === taskId) return true;
+    if (seen.has(cursor)) return true;
+    seen.add(cursor);
+    cursor = parentOf.get(cursor) ?? null;
+  }
+  return false;
 }
 
 export function subtaskProgress(tasks: Task[], parentId: string): { done: number; total: number } {

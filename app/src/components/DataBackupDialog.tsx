@@ -5,6 +5,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { createPortableBackup, loadBackupStatus, recordBackupDownload, verifyPortableBackup } from '../portableBackup';
 import { loadSyncSettings, loadSyncStatus, loadLastSuccessfulSync } from '../sync';
 import { SAMPLE_MODE } from '../dev/sampleMode';
+import { portableBackupFileName } from '../exportNames';
 
 export default function DataBackupDialog({ onClose }: { onClose: () => void }) {
   const panel = useDialogFocus<HTMLDivElement>(onClose);
@@ -18,7 +19,7 @@ export default function DataBackupDialog({ onClose }: { onClose: () => void }) {
     try {
       const json = await createPortableBackup();
       const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      const a = document.createElement('a'); a.href = url; a.download = `lifedash-portable-${new Date().toISOString().slice(0,10)}.json`;
+      const a = document.createElement('a'); a.href = url; a.download = portableBackupFileName();
       a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       const remembered = recordBackupDownload(); setStatus(loadBackupStatus());
       setMessage(`Recovery check passed. Download requested; keep the file outside this browser.${remembered ? '' : ' Backup status could not be saved on this device.'}`);
